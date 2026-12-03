@@ -1,0 +1,4 @@
+services:
+  ryot:
+    image: ryot-local:dev
+    pull_policy: never

@@ -1,0 +1,15 @@
+.git
+tmp
+**/.env
+**/.env.*
+**/*.env
+**/*.dump
+**/*.key
+**/node_modules
+**/target
+**/out
+**/.turbo
+**/build
+**/dist
+**/coverage
+artifact
