@@ -213,3 +213,11 @@ When asked to create a git commit:
 4. Write verbose commit messages that explain the reasoning behind the changes, not just what was changed
 
 Focus on the "why" rather than the "what" in commit messages.
+
+## Правила Wheel of Next
+
+- Вносите минимальные изменения; не выполняйте несогласованный рефакторинг и сохраняйте обратную совместимость.
+- Не обновляйте зависимости и не меняйте схему БД без согласования. Проверяйте изменения подходящими проверками; ограничения проверки указывайте в отчёте.
+- Изучайте существующую документацию, в том числе `docs/development/`, и обновляйте её при архитектурных изменениях; решения фиксируйте в `docs/development/DECISIONS.md`.
+- Сохраняйте лицензионные уведомления и не публикуйте секреты. Не изменяйте production-окружение. Не выполняйте push автоматически: он требует согласования.
+- Сохраняйте `upstream-v10` как неизменяемую базу; порядок работы с upstream описан в `docs/development/UPSTREAM.md`.
