@@ -215,7 +215,7 @@ server:
     # @env SERVER_OIDC_ISSUER_URL
     issuer_url: ""
 
-  # The key that can be used to enable Ryot Pro features.
+  # Retained for compatibility; Pro features are enabled without a key in this fork.
   # @env SERVER_PRO_KEY
   pro_key: ""
 

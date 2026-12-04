@@ -23,10 +23,9 @@ docker run --name ryot-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=p
 ```dotenv
 APP_VERSION=v10.6.1
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
-UNKEY_ROOT_KEY=dummy-root-key
 ```
 
-Backend в debug-режиме загружает `.env` автоматически ([`apps/backend/src/main.rs`](../../apps/backend/src/main.rs)). `UNKEY_ROOT_KEY` требуется текущей конфигурации для окружений, где эта интеграция задействована; в локальном примере используйте только фиктивное значение. Дополнительные параметры и их назначения перечислены в [`apps/docs/src/configuration.md`](../../apps/docs/src/configuration.md).
+Backend в debug-режиме загружает `.env` автоматически ([`apps/backend/src/main.rs`](../../apps/backend/src/main.rs)). Pro-функции в форке включены без ключа и проверки через Unkey. Дополнительные параметры и их назначения перечислены в [`apps/docs/src/configuration.md`](../../apps/docs/src/configuration.md).
 
 Перед запуском backend сгенерируйте файлы шаблонов писем, необходимые для компиляции backend (последовательность соответствует CI):
 

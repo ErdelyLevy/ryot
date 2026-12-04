@@ -15,6 +15,8 @@
 
 ## Backend, frontend и API
 
+В форке Pro-функции доступны всем пользователям: backend возвращает `isServerKeyValidated: true` без проверки ключа через Unkey. Поле API и настройка `SERVER_PRO_KEY` сохранены для совместимости; настройка больше не влияет на доступ. См. [DECISIONS.md](DECISIONS.md).
+
 Backend построен на Tokio, Axum и async-graphql. В `apps/backend/src/common.rs` собирается GraphQL schema из resolver-объектов и регистрируются HTTP-маршруты; GraphQL endpoint backend — `/graphql` (снаружи стандартный Caddy-маршрут `/backend/graphql`). Resolver crates делегируют прикладные действия service crates, которые обращаются к моделям и внешним провайдерам. `crates/resolvers/router/src/lib.rs` содержит обработчик GraphQL Playground.
 
 Frontend запускается отдельным процессом на порту 3000, backend — на 5000; локальный Caddy на 8000 проксирует запросы согласно `apps/docs/src/contributing.md` и `ci/Caddyfile`. Frontend обслуживает GraphQL через собственный route `apps/frontend/app/routes/api.graphql.ts`: проверяет метод, origin, content type и authorization cookie, затем передает запрос к backend. Клиентские GraphQL-типы генерируются из backend schema; конфигурация codegen находится в `libs/generated/src/graphql/backend/codegen.ts`.
