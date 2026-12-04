@@ -8,6 +8,8 @@
 powershell -NoProfile -File .\ci\local\run.ps1
 ```
 
+В VS Code ту же команду запускает задача `Ryot: проверить, собрать и запустить локально`: откройте папку проекта и нажмите `Ctrl+Shift+B` или выберите **Terminal → Run Build Task**. Вывод отображается в терминале VS Code. Задача запускается только вручную; `-ExecutionPolicy Bypass` действует лишь для этого процесса PowerShell и не меняет системную политику.
+
 Либо выполните сборку и обновление приложения по отдельности:
 
 ```powershell
@@ -21,7 +23,7 @@ powershell -NoProfile -File .\ci\local\deploy.ps1
 powershell -NoProfile -File .\ci\local\check.ps1
 ```
 
-Первая команда собирает текущие файлы в локальный образ `ryot-local:dev`; вторая создаёт резервную копию локальной БД и запускает только приложение в существующем окружении `tmp/local-ryot-copy` на `http://localhost:8001`. Сервер и GitHub не используются. Сборка включает незакоммиченные файлы, кроме исключённых в `ci/local/Dockerfile.dockerignore`; проверяйте `git status` и сохраняйте историю отдельными коммитами. `tmp`, включая дампы и секреты, не передаётся в контекст сборки. Образ использует фиктивный `UNKEY_ROOT_KEY`, поэтому не предназначен для production или проверки платной лицензии.
+Первая команда собирает текущие файлы в локальный образ `ryot-local:dev`; вторая создаёт резервную копию локальной БД и запускает только приложение в существующем окружении `tmp/local-ryot-copy` на `http://localhost:8001`. Сервер и GitHub не используются. Сборка включает незакоммиченные файлы, кроме исключённых в `ci/local/Dockerfile.dockerignore`; проверяйте `git status` и сохраняйте историю отдельными коммитами. `tmp`, включая дампы и секреты, не передаётся в контекст сборки. Образ предназначен для локальной разработки.
 
 Резервные копии `pre-deploy-*.dump` содержат личные данные и остаются в игнорируемом `tmp/local-ryot-copy`; не добавляйте их в Git. Миграции приложения могут изменить локальную копию БД. Для возврата к исходному образу используйте базовый локальный Compose-файл без `ci/local/compose.override.yaml`; при необходимости отдельно восстановите подходящий дамп. Тесты требуют отдельного согласия по `AGENTS.md` и автоматически не запускаются.
 
@@ -78,11 +80,11 @@ Turbo workspace и зависимости задач находятся в [`tur
 
 Production Dockerfile строит frontend через `turbo prune`, устанавливает production-зависимости, затем копирует собранный backend-бинарник из `artifact/backend-${TARGETARCH}/backend`. Этот каталог должен быть подготовлен до Docker build; CI сначала собирает backend для `x86_64-unknown-linux-gnu` и `aarch64-unknown-linux-gnu`, затем передаёт артефакты Docker Buildx для `linux/amd64` и `linux/arm64` ([`.github/workflows/main.yml`](../../.github/workflows/main.yml), [`Dockerfile`](../../Dockerfile)). Следовательно, Dockerfile — часть release pipeline, а не автономная команда сборки backend.
 
-CI устанавливает `UNKEY_ROOT_KEY` и `APP_VERSION` при сборке backend. Для локальной сборки debug backend используйте локальный `.env` по инструкции в [LOCAL_SETUP.md](LOCAL_SETUP.md); не используйте production-секреты.
+CI устанавливает `UNKEY_ROOT_KEY` и `APP_VERSION` при сборке backend; в этом форке `UNKEY_ROOT_KEY` больше не используется. Для локальной сборки debug backend используйте локальный `.env` по инструкции в [LOCAL_SETUP.md](LOCAL_SETUP.md); не используйте production-секреты.
 
 ## Тесты и линтеры
 
-Перед запуском тестов получите согласие пользователя согласно действующему `AGENTS.md`; для интеграционного набора его инструкция также требует предварительную release-сборку backend.
+Перед запуском тестов получите согласие пользователя согласно действующему `AGENTS.md`. При разработке выбирайте проверки и тесты по изменению; перед релизом собирайте backend в release и запускайте полный интеграционный набор. По умолчанию тестовый orchestrator ожидает `target/release/backend`. Для выборочных проверок можно собрать debug backend и задать абсолютный путь к нему в `RYOT_TEST_BACKEND_PATH`, затем запустить нужные тесты через Turbo. Тестовые сервисы создаются отдельно от существующей БД.
 
 Frontend lint выполняется скриптом `biome check .`; frontend unit tests запускаются через `node --test test/*.test.mjs` (см. [`apps/frontend/package.json`](../../apps/frontend/package.json)). Корневые команды `lint`, `test`, `build` и `typecheck` запускают Turbo. Workflow `main.yml` настроен на push в ветку `main` и на теги, а для pull request выполняет основную цепочку только если сообщение коммита содержит `Run CI`. Перед использованием CI в форке на ветке `develop` потребуется отдельное согласованное изменение workflow.
 

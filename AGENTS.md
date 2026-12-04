@@ -48,9 +48,14 @@ yarn turbo run build --filter=@ryot/docs
 
 When running tests:
 
-1. Implement the feature first
-2. Always ask the user's approval to run tests
-3. Compile the backend in release mode (`cargo build --release`) and then run `yarn turbo run test --filter=@ryot/tests`
+1. Implement the feature first.
+2. Always ask the user's approval to run tests.
+3. During development, run checks and focused tests appropriate to the change; use debug builds when possible.
+4. Before a release, build the backend in release mode (`cargo build --release`) and run `yarn turbo run test --filter=@ryot/tests`.
+
+The integration test harness defaults to `target/release/backend`. Set
+`RYOT_TEST_BACKEND_PATH` to an absolute debug backend executable path for focused
+development tests; see `docs/development/BUILD.md`.
 
 ### GraphQL Code Generation
 

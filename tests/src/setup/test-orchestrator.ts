@@ -39,7 +39,9 @@ export interface StartedServices {
 }
 
 const MONOREPO_ROOT = path.resolve(__dirname, "../../../");
-const BACKEND_PATH = path.join(MONOREPO_ROOT, "target/release/backend");
+const BACKEND_PATH =
+	process.env.RYOT_TEST_BACKEND_PATH ||
+	path.join(MONOREPO_ROOT, "target/release/backend");
 const STORAGE_ACCESS_KEY = "rustfs-admin";
 const STORAGE_SECRET_KEY = "rustfs-admin";
 const TEST_BUCKET_NAME = "test-bucket";
