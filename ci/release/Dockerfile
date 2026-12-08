@@ -23,6 +23,10 @@ ENV APP_VERSION=${APP_VERSION}
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/usr/local/cargo/git --mount=type=cache,target=/app/target cargo build --locked --release -p backend && cp /app/target/release/backend /tmp/backend
 
 FROM node:24.22.1-bookworm-slim
+ARG APP_VERSION=0.0.0
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}"
 RUN apt-get update && apt-get install -y --no-install-recommends wget curl ca-certificates procps libc6 && rm -rf /var/lib/apt/lists/*
 COPY --from=caddy:2.9.1 /usr/bin/caddy /usr/local/bin/caddy
 RUN npm install --global concurrently@9.1.2 && useradd -m -u 1001 ryot
