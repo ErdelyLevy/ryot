@@ -63,11 +63,32 @@
     };
   }
 
+  function episodeFromSeason(hash, road) {
+    if (Number(road.percent) !== 95) return null;
+    var active = Lampa.Activity.active();
+    if (!active || active.component !== 'episodes' || !active.card) return null;
+    var card = active.card;
+    var source = card.source || active.source || 'tmdb';
+    var id = String(card.id || '');
+    var season = Number(active.season || Lampa.Utils.countSeasons(card));
+    if ((source !== 'tmdb' && source !== 'cub') || !/^\d+$/.test(id) ||
+        !card.original_name || !Number.isInteger(season) || season < 1) return null;
+    var found = null;
+    for (var episode = 1; episode <= 500; episode++) {
+      var value = [season, season > 10 ? ':' : '', episode, card.original_name].join('');
+      if (String(Lampa.Utils.hash(value)) !== hash) continue;
+      if (found) return null;
+      found = { id: id, season: season, episode: episode };
+    }
+    return found;
+  }
+
   function update(e) {
-    if (!e || !e.data || !e.data.road || Number(e.data.road.percent) !== 100) return;
+    if (!e || !e.data || !e.data.road) return;
     var hash = String(e.data.hash);
-    var item = candidates[hash];
-    if (!item || item.expires < Date.now()) return;
+    var percent = Number(e.data.road.percent);
+    var item = percent === 100 ? candidates[hash] : episodeFromSeason(hash, e.data.road);
+    if (!item || (item.expires && item.expires < Date.now())) return;
     delete candidates[hash];
     var key = [item.id, item.season, item.episode].join(':');
     var pending = queue();
