@@ -1,4 +1,4 @@
-# Lampa → Ryot
+﻿# Lampa → Ryot
 
 Плагин синхронизирует просмотренные серии из Lampa в Ryot. Отметьте файл серии просмотренным во встроенном разделе торрентов Lampa — плагин передаст эту отметку в ваш аккаунт Ryot. Второй раз отмечать серию в Ryot не потребуется.
 
@@ -16,7 +16,7 @@
 
 1. Добавьте в **Настройки → Расширения** в Lampa прямой адрес плагина и перезапустите приложение:
 
-   `https://raw.githubusercontent.com/ErdelyLevy/ryot/lampa-ryot-plugin/integrations/lampa/ryot.js`
+   `https://cdn.jsdelivr.net/gh/ErdelyLevy/ryot@lampa-ryot-plugin/integrations/lampa/ryot-v2.js`
 2. В Ryot откройте **Настройки → Интеграции**, создайте интеграцию **Ryot Browser Extension** и скопируйте её webhook URL. Поле **Disabled Sites** оставьте пустым, настройки прогресса — по умолчанию.
 3. В Lampa откройте **Настройки → Ryot** и вставьте URL в поле **Webhook Ryot Browser Extension**.
 4. Откройте сериал и список файлов торрента, вызовите меню серии и выберите «просмотрено». Затем проверьте историю соответствующего сериала в Ryot.

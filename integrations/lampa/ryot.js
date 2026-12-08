@@ -90,10 +90,14 @@
   }
 
   function start() {
-    Lampa.SettingsApi.addComponent({ component: 'ryot_sync', name: 'Ryot' });
+    Lampa.SettingsApi.addComponent({
+      component: 'ryot_sync',
+      name: 'Ryot',
+      icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2"/><path d="M10 8l6 4-6 4V8z" fill="currentColor"/></svg>'
+    });
     Lampa.SettingsApi.addParam({
       component: 'ryot_sync',
-      param: { name: endpointKey, type: 'input', default: '', placeholder: 'https://...' },
+      param: { name: endpointKey, type: 'input', values: '', default: '', placeholder: 'https://...' },
       field: { name: 'Webhook Ryot Browser Extension', description: 'Секретный адрес интеграции Ryot' },
       onChange: drain
     });
@@ -106,4 +110,3 @@
   if (window.appready) start();
   else Lampa.Listener.follow('app', function (e) { if (e.type === 'ready') start(); });
 })();
-
