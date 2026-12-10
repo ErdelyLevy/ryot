@@ -1,0 +1,112 @@
+.layout {
+  display: flex;
+  gap: var(--mantine-spacing-md);
+  height: 100dvh;
+  min-width: 0;
+  padding-left: var(--mantine-spacing-md);
+}
+
+.wheelArea {
+  display: flex;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.wheelContent {
+  width: 100%;
+  max-height: 100%;
+}
+
+.wheel {
+  width: min(100%, 760px, calc(100dvh - 9rem));
+  aspect-ratio: 1;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  position: absolute;
+  top: var(--mantine-spacing-md);
+  left: 0;
+  right: 0;
+  padding-inline: 3rem;
+  z-index: 1;
+}
+
+.presetSelect {
+  width: 14rem;
+  max-width: 100%;
+}
+
+.refreshButton {
+  position: absolute;
+  bottom: var(--mantine-spacing-md);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.panelMenu {
+  position: absolute;
+  top: var(--mantine-spacing-md);
+  right: 0;
+  z-index: 1;
+}
+
+.panel {
+  display: flex;
+  flex: 0 0 clamp(19rem, 27vw, 27rem);
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: light-dark(#ffffff, #1f1f1f);
+  border-inline-start: 1px solid var(--app-shell-border-color);
+}
+
+.panelBody {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+@media (max-width: 48em) {
+  .layout {
+    height: auto;
+    flex-direction: column;
+    margin-top: 0;
+    padding-right: var(--mantine-spacing-md);
+  }
+
+  .wheelArea {
+    flex-direction: column;
+    gap: var(--mantine-spacing-md);
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: static;
+    width: 100%;
+  }
+
+  .refreshButton {
+    position: static;
+    transform: none;
+  }
+
+  .wheel {
+    width: min(100%, 70vh, 760px);
+  }
+
+  .panel {
+    flex-basis: auto;
+    height: auto;
+    min-height: 20rem;
+    max-height: 60vh;
+  }
+}

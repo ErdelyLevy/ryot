@@ -1,0 +1,31 @@
+services:
+  ryot:
+    image: ryot-wheel-dev:local
+    pull_policy: never
+    environment:
+      WHEEL_API_URL: http://wheel:3000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/backend/config').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+  wheel:
+    image: wheel-integration:local
+    build:
+      context: ../../../Wheel of Next
+    environment:
+      WHEEL_AUTH_MODE: ryot
+      RYOT_GRAPHQL_URL: http://ryot:8000/backend/graphql
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ryot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ryot
+      PGSSL: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      ryot:
+        condition: service_healthy
+    networks: [isolated, outbound]

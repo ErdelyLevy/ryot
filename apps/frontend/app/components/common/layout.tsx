@@ -1,17 +1,14 @@
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Carousel } from "@mantine/carousel";
 import {
-	ActionIcon,
 	Box,
 	Flex,
 	Group,
 	Image,
 	Loader,
 	Modal,
-	Paper,
 	SimpleGrid,
 	Stack,
-	Text,
 	Title,
 } from "@mantine/core";
 import type {
@@ -20,7 +17,6 @@ import type {
 	MediaSource,
 } from "@ryot/generated/graphql/backend/graphql";
 import { changeCase } from "@ryot/ts-utils";
-import { IconExternalLink } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useFallbackImageUrl, useS3PresignedUrls } from "~/lib/shared/hooks";
 import {
@@ -29,6 +25,7 @@ import {
 } from "~/lib/shared/ui-utils";
 import { useFullscreenImage } from "~/lib/state/general";
 import classes from "~/styles/common.module.css";
+import { MediaPosterOverlay } from "./media-poster-overlay";
 
 export const ApplicationGrid = (props: {
 	className?: string;
@@ -79,51 +76,13 @@ export const MediaDetailsLayout = (props: {
 				id="images-container"
 				className={classes.imagesContainer}
 			>
-				<Paper
-					px={10}
-					top={0}
-					left={0}
-					right={0}
-					pos="absolute"
-					py={providerImage ? 4 : 10}
-					style={{
-						zIndex: 1,
-						display: "flex",
-						alignItems: "center",
-						borderTopLeftRadius: "1rem",
-						borderTopRightRadius: "1rem",
-						justifyContent: "space-between",
-						backgroundColor: "rgba(0, 0, 0, 0.75)",
-					}}
-				>
-					<Text size="sm" fw="bold" c="blue">
-						{changeCase(props.externalLink.lot || props.externalLink.source)}
-					</Text>
-					<Group wrap="nowrap">
-						{providerImage ? (
-							<Image
-								h={20}
-								alt="Logo"
-								fit="contain"
-								src={`/provider-logos/${providerImage}`}
-							/>
-						) : null}
-						{props.externalLink.href ? (
-							<ActionIcon
-								onClick={() => {
-									if (props.externalLink.href)
-										window.open(
-											props.externalLink.href,
-											"_blank",
-											"noopener,noreferrer",
-										);
-								}}
-							>
-								<IconExternalLink size={18} />
-							</ActionIcon>
-						) : null}
-					</Group>
-				</Paper>
+				<MediaPosterOverlay
+					label={changeCase(
+						props.externalLink.lot || props.externalLink.source,
+					)}
+					providerImage={providerImage}
+					href={props.externalLink.href}
+				/>
 				{images.length > 1 ? (
 					<Carousel w="100%" onSlideChange={setActiveImageId}>
 						{images.map((url, idx) => (

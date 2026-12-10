@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ryot
+      POSTGRES_USER: wheelcopy
+      POSTGRES_PASSWORD: ${COPY_DB_PASSWORD:?COPY_DB_PASSWORD is required}
+    volumes:
+      - database:/var/lib/postgresql
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wheelcopy -d ryot"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  google-proxy:
+    image: node:24.22.1-bookworm-slim
+    command: ["node", "/app/google-oidc-proxy.mjs"]
+    volumes:
+      - ./google-oidc-proxy.mjs:/app/google-oidc-proxy.mjs:ro
+    networks: [isolated, outbound]
+
+  ryot:
+    image: ryot-wheel-dev:local
+    pull_policy: never
+    env_file: ${COPY_OIDC_ENV:?COPY_OIDC_ENV is required}
+    environment:
+      DATABASE_URL: postgres://wheelcopy:${COPY_DB_PASSWORD}@db:5432/ryot
+      SERVER_ADMIN_ACCESS_TOKEN: ${COPY_ADMIN_TOKEN:?COPY_ADMIN_TOKEN is required}
+      SERVER_DISABLE_BACKGROUND_JOBS: "true"
+      USERS_ALLOW_REGISTRATION: "false"
+      FRONTEND_URL: http://localhost:8001
+      FRONTEND_OIDC_BUTTON_LABEL: Sign in with Google
+      DISABLE_TELEMETRY: "true"
+      HTTPS_PROXY: http://google-proxy:3128
+      HTTP_PROXY: http://google-proxy:3128
+      NO_PROXY: localhost,127.0.0.1,::1,db,ryot,wheel,google-proxy
+      WHEEL_API_URL: http://wheel:3000
+      TZ: Asia/Tomsk
+    ports:
+      - "127.0.0.1:8001:8000"
+    networks: [isolated, outbound]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/backend/config').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  wheel:
+    image: wheel-oidc-copy:local
+    pull_policy: never
+    environment:
+      WHEEL_AUTH_MODE: ryot
+      RYOT_GRAPHQL_URL: http://ryot:8000/backend/graphql
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: wheelcopy
+      PGPASSWORD: ${COPY_DB_PASSWORD}
+      PGDATABASE: ryot
+      PGSSL: "false"
+    networks: [isolated, outbound]
+    depends_on:
+      db:
+        condition: service_healthy
+      ryot:
+        condition: service_healthy
+
+networks:
+  isolated:
+    internal: true
+  outbound:
+
+volumes:
+  database:

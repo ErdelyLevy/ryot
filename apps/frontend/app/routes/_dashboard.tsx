@@ -32,6 +32,7 @@ import {
 	IconLogout,
 	IconSettings,
 	IconStretching,
+	IconWheel,
 } from "@tabler/icons-react";
 import { produce } from "immer";
 import Cookies from "js-cookie";
@@ -121,6 +122,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 export default function Layout() {
 	const navigate = useNavigate();
 	const location = useLocation();
+	const isWheelPage = location.pathname === $path("/wheel");
 	const theme = useMantineTheme();
 	const [parent] = useAutoAnimate();
 	const submit = useConfirmSubmit();
@@ -250,6 +252,16 @@ export default function Layout() {
 							href={forcedDashboardPath}
 							toggle={toggleMobileNavbar}
 						/>
+						{!loaderData.isAccessLinkSession && (
+							<LinksGroup
+								opened={false}
+								icon={IconWheel}
+								label="Wheel"
+								setOpened={() => {}}
+								toggle={toggleMobileNavbar}
+								href={$path("/wheel")}
+							/>
+						)}
 						{userPreferences.featuresEnabled.media.enabled ? (
 							<LinksGroup
 								label="Media"
@@ -426,11 +438,11 @@ export default function Layout() {
 							color={theme.colors.gray[6]}
 						/>
 					</Flex>
-					<AppShell.Main py={{ sm: "xl" }}>
+					<AppShell.Main py={isWheelPage ? 0 : { sm: "xl" }}>
 						<Box
-							mt="md"
-							pb={40}
-							mih="90%"
+							mt={isWheelPage ? 0 : "md"}
+							pb={isWheelPage ? 0 : 40}
+							mih={isWheelPage ? undefined : "90%"}
 							style={{ flexGrow: 1 }}
 							ref={
 								userPreferences.general.disableNavigationAnimation
@@ -440,9 +452,11 @@ export default function Layout() {
 						>
 							<Outlet />
 						</Box>
-						<Box className={classes.shellFooter}>
-							<Footer />
-						</Box>
+						{!isWheelPage && (
+							<Box className={classes.shellFooter}>
+								<Footer />
+							</Box>
+						)}
 					</AppShell.Main>
 				</Flex>
 			</AppShell>

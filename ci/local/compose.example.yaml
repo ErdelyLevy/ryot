@@ -28,16 +28,12 @@ services:
       FRONTEND_URL: http://localhost:8001
       TZ: Asia/Tomsk
       DISABLE_TELEMETRY: "true"
-    networks: [isolated, gateway]
-  gateway:
-    image: caddy:2.9.1-alpine
-    command: ["caddy", "reverse-proxy", "--from", ":8000", "--to", "ryot:8000"]
     ports:
       - "127.0.0.1:8001:8000"
-    networks: [isolated, gateway]
+    networks: [isolated, outbound]
 networks:
   isolated:
     internal: true
-  gateway:
+  outbound:
 volumes:
   database:
