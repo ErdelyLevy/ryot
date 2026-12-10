@@ -169,16 +169,19 @@ export const getUserPreferences = async (request: Request) => {
 	return userDetails.preferences;
 };
 
-const temporaryFileUploadHandler = async (fileUpload: FileUpload) => {
-	const formData = new FormData();
-	formData.append("files[]", fileUpload, fileUpload.name);
-	const resp = await fetch(`${API_URL}/upload`, {
-		method: "POST",
-		body: formData,
-	});
-	const data = await resp.json();
-	return data[0];
-};
+const createTemporaryFileUploadHandler =
+	(request: Request) => async (fileUpload: FileUpload) => {
+		const formData = new FormData();
+		formData.append("files[]", fileUpload, fileUpload.name);
+		const resp = await fetch(`${API_URL}/upload`, {
+			method: "POST",
+			body: formData,
+			headers: { Authorization: `Bearer ${getAuthorizationCookie(request)}` },
+		});
+		if (!resp.ok) throw new Error(`Failed to upload file: ${resp.status}`);
+		const data = await resp.json();
+		return data[0];
+	};
 
 const toastSessionStorage = createCookieSessionStorage({
 	cookie: {
@@ -192,6 +195,7 @@ const toastSessionStorage = createCookieSessionStorage({
 export const twoFactorSessionStorage = createCookieSessionStorage({
 	cookie: {
 		path: "/",
+		httpOnly: true,
 		sameSite: "lax",
 		maxAge: 60 * 10,
 		name: "TwoFactor",
@@ -292,6 +296,6 @@ export const parseFormDataWithTemporaryUpload = async (request: Request) => {
 	return parseFormData(
 		request,
 		{ maxFileSize: coreDetails.maxFileSizeMb * 1024 * 1024 },
-		temporaryFileUploadHandler,
+		createTemporaryFileUploadHandler(request),
 	);
 };

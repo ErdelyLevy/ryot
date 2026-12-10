@@ -1,7 +1,7 @@
 import { faker } from "@faker-js/faker";
 import {
 	CollectionContentsDocument,
-	CreateAccessLinkDocument,
+	CollectionRecommendationsDocument,
 	CreateOrUpdateCollectionDocument,
 	DeployRemoveEntitiesFromCollectionJobDocument,
 	EntityLot,
@@ -18,6 +18,7 @@ import {
 	waitFor,
 } from "src/utils";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createTestAccessLink } from "../setup/security-database";
 
 describe("Collection and access link authorization regressions", () => {
 	const url = process.env.API_BASE_URL as string;
@@ -66,17 +67,7 @@ describe("Collection and access link authorization regressions", () => {
 	});
 
 	it("does not let another user revoke an access link", async () => {
-		await client.request(
-			CreateAccessLinkDocument,
-			{ input: { name: faker.string.alphanumeric(8) } },
-			headers(ownerKey),
-		);
-		const { userAccessLinks } = await client.request(
-			UserAccessLinksDocument,
-			{},
-			headers(ownerKey),
-		);
-		const link = userAccessLinks[0];
+		const link = { id: createTestAccessLink(ownerId) };
 
 		await expect(
 			client.request(
@@ -117,6 +108,26 @@ describe("Collection and access link authorization regressions", () => {
 
 		const items = await getCollectionContents(url, ownerKey, collectionId);
 		expect(items).toHaveLength(1);
+	});
+
+	it("does not let another user read collection recommendations", async () => {
+		const getRecommendations = (key: string) =>
+			client.request(
+				CollectionRecommendationsDocument,
+				{ input: { collectionId } },
+				headers(key),
+			);
+
+		await expect(getRecommendations(attackerKey)).rejects.toThrow(
+			"Collection not found",
+		);
+
+		const { collectionRecommendations } = await getRecommendations(ownerKey);
+		expect(collectionRecommendations.items).toBeDefined();
+
+		await expect(getRecommendations(attackerKey)).rejects.toThrow(
+			"Collection not found",
+		);
 	});
 
 	it("does not let another user take over a collection", async () => {

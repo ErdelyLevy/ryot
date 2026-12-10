@@ -151,7 +151,8 @@ export default function Page() {
 							.split("\n")
 							.map((url) => url.trim())
 							.filter(Boolean),
-						remoteVideos: (values.remoteVideos as EntityRemoteVideoInput[]) || [],
+						remoteVideos:
+							(values.remoteVideos as EntityRemoteVideoInput[]) || [],
 						s3Videos: (values.s3Videos as string[]) || [],
 					},
 					[specificsKey]: specifics ? JSON.parse(specifics) : undefined,

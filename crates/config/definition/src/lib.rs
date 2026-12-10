@@ -423,6 +423,9 @@ pub struct ServerConfig {
     /// Retained for compatibility; Pro features are enabled without a key in this fork.
     #[mask]
     pub pro_key: String,
+    /// Retained for upstream compatibility; this fork does not verify Pro keys.
+    #[setting(default = "https://ryot.io/api/pro-key/verify")]
+    pub pro_key_verification_url: String,
     /// The OIDC related settings.
     #[setting(nested)]
     #[mask_nested]
