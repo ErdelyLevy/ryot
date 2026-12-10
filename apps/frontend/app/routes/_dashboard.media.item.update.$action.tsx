@@ -17,6 +17,7 @@ import {
 import { DateInput } from "@mantine/dates";
 import {
 	CreateCustomMetadataDocument,
+	type EntityRemoteVideoInput,
 	MediaLot,
 	MediaSource,
 	UpdateCustomMetadataDocument,
@@ -109,7 +110,13 @@ export default function Page() {
 				description: (values.description as string) || undefined,
 				publishDate: (values.publishDate as string) || undefined,
 				publishYear: (values.publishYear as number) || undefined,
-				assets: buildImageAssets(s3Images),
+				assets: {
+					...buildImageAssets(s3Images),
+					remoteImages: ((values.remoteImages as string) || "")
+						.split("\n")
+						.map((url) => url.trim())
+						.filter(Boolean),
+				},
 				[specificsKey]: specifics ? JSON.parse(specifics) : undefined,
 				creatorIds:
 					creatorIds && creatorIds.length > 0 ? creatorIds : undefined,
@@ -138,7 +145,15 @@ export default function Page() {
 					description: (values.description as string) || undefined,
 					publishDate: (values.publishDate as string) || undefined,
 					publishYear: (values.publishYear as number) || undefined,
-					assets: buildImageAssets(s3Images),
+					assets: {
+						...buildImageAssets(s3Images),
+						remoteImages: ((values.remoteImages as string) || "")
+							.split("\n")
+							.map((url) => url.trim())
+							.filter(Boolean),
+						remoteVideos: (values.remoteVideos as EntityRemoteVideoInput[]) || [],
+						s3Videos: (values.s3Videos as string[]) || [],
+					},
 					[specificsKey]: specifics ? JSON.parse(specifics) : undefined,
 					creatorIds:
 						creatorIds && creatorIds.length > 0 ? creatorIds : undefined,
@@ -162,6 +177,9 @@ export default function Page() {
 			isNsfw: false,
 			specifics: "{}",
 			description: "",
+			remoteImages: "",
+			remoteVideos: [] as EntityRemoteVideoInput[],
+			s3Videos: [] as string[],
 			publishDate: "",
 			images: [] as File[],
 			groupIds: [] as string[],
@@ -193,6 +211,13 @@ export default function Page() {
 				lot: (details.lot as string) || "",
 				isNsfw: Boolean(details.isNsfw),
 				description: details.description || "",
+				remoteImages: details.assets?.remoteImages?.join("\n") || "",
+				remoteVideos:
+					details.assets?.remoteVideos?.map(({ url, source }) => ({
+						url,
+						source,
+					})) || [],
+				s3Videos: details.assets?.s3Videos || [],
 				publishDate: details.publishDate || "",
 				publishYear: details.publishYear || undefined,
 				existingImages: details.assets?.s3Images || [],
@@ -296,6 +321,12 @@ export default function Page() {
 						label="Description"
 						description="Markdown is supported"
 						{...form.getInputProps("description")}
+					/>
+					<Textarea
+						label="Poster image URLs"
+						description="Enter one image URL per line"
+						placeholder="https://example.com/poster.jpg"
+						{...form.getInputProps("remoteImages")}
 					/>
 					{form.values.existingImages.length > 0 && !fileUploadNotAllowed ? (
 						<ExistingImageList
