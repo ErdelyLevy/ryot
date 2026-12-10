@@ -39,6 +39,10 @@
 
 ## This fork: Wheel of Next integration
 
+The current fork version is **10.6.5-wn.1**, based on upstream Ryot v10.6.5.
+The version is recorded in [VERSION](VERSION); images are published to
+`ghcr.io/erdelylevy/ryot` with version and commit SHA tags.
+
 This fork embeds Wheel of Next in the Ryot interface. The Wheel page uses the
 current Ryot session and provides a weighted wheel, presets, virtual
 collections, spin history, and account-synchronised spin settings. It is
@@ -54,17 +58,21 @@ The integration is developed across two repositories and runs as two services:
   applies its own migrations. Wheel validates the Ryot session through GraphQL
   and scopes requests to that user.
 
-The integration is under development. The owner migration for existing Wheel
-data has been rehearsed on an isolated copy, but is not a production migration
-procedure. See [integration notes](docs/development/WHEEL-INTEGRATION.md) and
+The integrated services are deployed together. Wheel accepts both a verified
+Ryot user ID and the same user's verified legacy OIDC ID when reading existing
+data; new records use the Ryot ID. The production transition included a
+separately verified owner mapping for four history records. Unmapped records
+are preserved and must not be assigned automatically. Liquibase schema
+migrations do not transfer ownership for other installations. See
+[integration notes](docs/development/WHEEL-INTEGRATION.md) and
 [decisions](docs/development/DECISIONS.md) before working with existing data.
 The integration notes include historical plans as well as completed work.
 
 ### Run the integrated development environment
 
 The supplied local workflow uses Docker Desktop and PowerShell on Windows.
-Check out `feature/wheel-integration` in this repository and
-`feature/ryot-integration` in Wheel of Next. Place the repositories next to one
+Check out `develop` in this repository and
+`main` in Wheel of Next. Place the repositories next to one
 another, with the Wheel directory named `Wheel of Next`:
 
 ```text
@@ -159,7 +167,7 @@ Try the [live demo](https://demo.ryot.io/_s/acl_vUMPnPirkHlT) to explore the int
 
 ## Pro Version
 
-Ryot Pro adds profile sharing, personalized recommendations, supercharged collections and more. [Learn more](https://ryot.io) about the pro version.
+This fork enables features marked Pro for all users without a Pro key or an external key verification service. Integrations may still require their own credentials. Upstream Ryot has different licensing and availability; see [upstream Pro features](https://ryot.io/features).
 
 ## Community
 
