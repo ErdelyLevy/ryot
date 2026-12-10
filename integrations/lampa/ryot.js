@@ -7,43 +7,30 @@
   var pendingKey = 'ryot_lampa_pending_v1';
   var endpointKey = 'ryot_lampa_webhook';
   var candidates = {};
-  var sending = false;
 
   function notice(message) {
     Lampa.Noty.show('Ryot: ' + message);
   }
 
-  function queue() {
-    var value = Lampa.Storage.get(pendingKey, []);
-    return Array.isArray(value) ? value : [];
-  }
-
-  function drain() {
+  function send(data) {
     var endpoint = String(Lampa.Storage.field(endpointKey) || '').trim();
-    var pending = queue();
-    if (sending || !endpoint || !pending.length) return;
+    if (!endpoint) {
+      notice('Укажите webhook Ryot');
+      return;
+    }
     if (!/^https:\/\//i.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(endpoint)) {
       notice('Укажите HTTPS-адрес webhook');
       return;
     }
-    sending = true;
     fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(pending[0].payload)
+      body: JSON.stringify({ url: 'https://lampa.mx/', data: data })
     }).then(function (response) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      var current = queue();
-      if (current.length && current[0].key === pending[0].key) {
-        current.shift();
-        Lampa.Storage.set(pendingKey, current);
-      }
-      sending = false;
       notice('Отметка отправлена в очередь Ryot');
-      drain();
-    }).catch(function () {
-      sending = false;
-      notice('Не удалось отправить отметку; повторим позже');
+    }).catch(function (error) {
+      notice('Ошибка отправки: ' + (error && error.message || 'сеть') + '; источник: ' + (window.location.origin || 'null'));
     });
   }
 
@@ -90,27 +77,25 @@
     var item = percent === 100 ? candidates[hash] : episodeFromSeason(hash, e.data.road);
     if (!item || (item.expires && item.expires < Date.now())) return;
     delete candidates[hash];
-    var key = [item.id, item.season, item.episode].join(':');
-    var pending = queue();
-    if (pending.some(function (entry) { return entry.key === key; })) return;
-    pending.push({
-      key: key,
-      payload: {
-        url: 'https://lampa.mx/',
-        data: {
-          lot: 'show',
-          progress: 100,
-          identifier: item.id,
-          show_season_number: item.season,
-          show_episode_number: item.episode
-        }
-      }
+    send({
+      lot: 'show', progress: 100, identifier: item.id,
+      show_season_number: item.season, show_episode_number: item.episode
     });
-    Lampa.Storage.set(pendingKey, pending);
-    drain();
+  }
+
+  function movieMarked(e) {
+    if (!e || e.where !== 'viewed' || !e.card) return;
+    var card = e.card;
+    var source = card.source || 'tmdb';
+    var id = String(card.id || '');
+    if ((source !== 'tmdb' && source !== 'cub') || !/^\d+$/.test(id) ||
+        card.media_type === 'tv' || card.number_of_seasons || card.first_air_date ||
+        (!card.title && card.media_type !== 'movie')) return;
+    send({ lot: 'movie', progress: 100, identifier: id });
   }
 
   function start() {
+    Lampa.Storage.set(pendingKey, []);
     Lampa.SettingsApi.addComponent({
       component: 'ryot_sync',
       name: 'Ryot',
@@ -120,12 +105,10 @@
       component: 'ryot_sync',
       param: { name: endpointKey, type: 'input', values: '', default: '', placeholder: 'https://...' },
       field: { name: 'Webhook Ryot Browser Extension', description: 'Секретный адрес интеграции Ryot' },
-      onChange: drain
     });
     Lampa.Listener.follow('torrent_file', remember);
+    Lampa.Favorite.listener.follow('add', movieMarked);
     Lampa.Timeline.listener.follow('update', update);
-    setInterval(drain, 60000);
-    drain();
   }
 
   if (window.appready) start();
