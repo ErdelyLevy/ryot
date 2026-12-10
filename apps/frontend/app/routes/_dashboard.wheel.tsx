@@ -2,6 +2,7 @@ import {
 	ActionIcon,
 	Alert,
 	Button,
+	Checkbox,
 	Group,
 	Menu,
 	Paper,
@@ -11,8 +12,12 @@ import {
 	TextInput,
 	Title,
 } from "@mantine/core";
-import { IconDotsVertical, IconRefresh } from "@tabler/icons-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	IconChevronLeft,
+	IconDotsVertical,
+	IconRefresh,
+} from "@tabler/icons-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type HistoryEntry,
 	type WheelItem,
@@ -21,11 +26,19 @@ import {
 	wheelApi,
 } from "~/components/routes/wheel/api";
 import { WheelCanvas } from "~/components/routes/wheel/wheel-canvas";
+import {
+	getWheelChances,
+	getWheelItemKey,
+	getWheelListKey,
+	getWheelSectorWeights,
+} from "~/components/routes/wheel/wheel-geometry";
+import { WheelListRow } from "~/components/routes/wheel/wheel-list-row";
 import { WheelResult } from "~/components/routes/wheel/wheel-result";
 import { WheelSettingsPanel } from "~/components/routes/wheel/wheel-settings";
 import classes from "~/styles/wheel.module.css";
 
 type Panel = "result" | "list" | "history" | "settings";
+type PanelEntry = { panel: Panel; result: WheelItem | null };
 const labels: Record<Panel, string> = {
 	result: "Result",
 	list: "List",
@@ -41,14 +54,21 @@ export default function WheelPage() {
 	const [history, setHistory] = useState<HistoryEntry[]>([]);
 	const [snapshot, setSnapshot] = useState<string | null>(null);
 	const [historyId, setHistoryId] = useState<string | null>(null);
-	const [result, setResult] = useState<WheelItem | null>(null);
 	const [settings, setSettings] = useState<WheelSettings>({
 		spin_duration: 20,
 		spin_speed: 1,
 		sound_muted: false,
 	});
-	const [panel, setPanel] = useState<Panel>("list");
+	const [panelState, setPanelState] = useState<{
+		current: PanelEntry;
+		previous: PanelEntry[];
+	}>({
+		current: { panel: "list", result: null },
+		previous: [],
+	});
+	const { panel, result } = panelState.current;
 	const [search, setSearch] = useState("");
+	const [onlyOnWheel, setOnlyOnWheel] = useState(true);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [rotation, setRotation] = useState(0);
@@ -58,6 +78,44 @@ export default function WheelPage() {
 	const generation = useRef(0);
 	const pendingSnapshot = useRef<string | null>(null);
 	const sound = useRef<HTMLAudioElement | null>(null);
+	const chances = useMemo(() => getWheelChances(items), [items]);
+	const wheelListKeys = useMemo(
+		() => new Set(items.map(getWheelListKey)),
+		[items],
+	);
+	const listItems = useMemo(() => {
+		if (!historyId) return list;
+		const unique = new Map<string, WheelItem>();
+		for (const item of items) {
+			const key = getWheelListKey(item);
+			if (!unique.has(key)) unique.set(key, item);
+		}
+		return [...unique.values()];
+	}, [historyId, items, list]);
+
+	function navigatePanel(next: Panel, nextResult?: WheelItem | null) {
+		setPanelState((state) => {
+			const target = {
+				panel: next,
+				result: nextResult === undefined ? state.current.result : nextResult,
+			};
+			if (
+				target.panel === state.current.panel &&
+				target.result === state.current.result
+			)
+				return state;
+			return { current: target, previous: [...state.previous, state.current] };
+		});
+	}
+
+	function goBack() {
+		setPanelState((state) => {
+			const previous = state.previous.at(-1);
+			return previous
+				? { current: previous, previous: state.previous.slice(0, -1) }
+				: state;
+		});
+	}
 
 	const refresh = useCallback(async () => {
 		try {
@@ -105,6 +163,7 @@ export default function WheelPage() {
 		setBusy(true);
 		setError("");
 		setItems([]);
+		setList([]);
 		setSnapshot(null);
 		setHistoryId(null);
 		wheelApi
@@ -145,9 +204,7 @@ export default function WheelPage() {
 			if (winner.winner_index < 0 || winner.winner_index >= items.length) {
 				throw new Error("The wheel returned an invalid result");
 			}
-			const weights = items.map((item) =>
-				Number(item.w) > 0 ? Number(item.w) : 1,
-			);
+			const weights = getWheelSectorWeights(items);
 			const total = weights.reduce((sum, w) => sum + w, 0);
 			const before = weights
 				.slice(0, winner.winner_index)
@@ -185,8 +242,7 @@ export default function WheelPage() {
 			sound.current?.pause();
 			if (!settings.sound_muted)
 				void new Audio("/wheel-sounds/ding.mp3").play().catch(() => {});
-			setResult(winner.winner);
-			setPanel("result");
+			navigatePanel("result", winner.winner);
 			setHistory((await wheelApi.history()).rows);
 			if (!historyId && preset) {
 				const next = await wheelApi.begin(preset);
@@ -203,6 +259,7 @@ export default function WheelPage() {
 	};
 
 	const openHistory = async (id: string) => {
+		setBusy(true);
 		try {
 			const { row } = await wheelApi.historyEntry(id);
 			if (snapshot) await wheelApi.abort(snapshot);
@@ -210,10 +267,11 @@ export default function WheelPage() {
 			setSnapshot(null);
 			setHistoryId(id);
 			setItems(row.wheel_items);
-			setResult(row.winner);
-			setPanel("history");
+			navigatePanel("result", row.winner);
 		} catch (e) {
 			setError(e instanceof Error ? e.message : String(e));
+		} finally {
+			setBusy(false);
 		}
 	};
 
@@ -247,7 +305,7 @@ export default function WheelPage() {
 								<Menu.Item
 									key={key}
 									disabled={busy && key === "settings"}
-									onClick={() => setPanel(key)}
+									onClick={() => navigatePanel(key)}
 								>
 									{labels[key]}
 								</Menu.Item>
@@ -265,11 +323,10 @@ export default function WheelPage() {
 						<WheelCanvas
 							items={items}
 							rotation={rotation}
-							onRoll={spin}
+							onRoll={preset ? spin : undefined}
 							disabled={busy || !items.length || (!snapshot && !historyId)}
 							onSelect={(item) => {
-								setResult(item);
-								setPanel("result");
+								navigatePanel("result", item);
 							}}
 						/>
 					</div>
@@ -286,47 +343,85 @@ export default function WheelPage() {
 			</section>
 			<Paper component="aside" radius={0} className={classes.panel}>
 				<Group px="md" pt="md" pb="sm">
+					<ActionIcon
+						aria-label="Go back"
+						variant="subtle"
+						disabled={!panelState.previous.length}
+						onClick={goBack}
+					>
+						<IconChevronLeft size={18} />
+					</ActionIcon>
 					<Title order={4}>{labels[panel]}</Title>
 				</Group>
 				<ScrollArea className={classes.panelBody} px="md" pb="md" type="auto">
 					{panel === "result" && <WheelResult item={result} />}
 					{panel === "list" && (
 						<Stack>
-							<TextInput
-								placeholder="Search"
-								value={search}
-								onChange={(e) => setSearch(e.currentTarget.value)}
-							/>
-							{list
-								.filter((item) =>
-									item.title.toLowerCase().includes(search.toLowerCase()),
+							<Group wrap="nowrap" align="center">
+								<TextInput
+									placeholder="Search"
+									aria-label="Search list"
+									style={{ flex: 1 }}
+									value={search}
+									onChange={(e) => setSearch(e.currentTarget.value)}
+								/>
+								<Checkbox
+									label="On wheel"
+									checked={onlyOnWheel}
+									onChange={(event) =>
+										setOnlyOnWheel(event.currentTarget.checked)
+									}
+								/>
+							</Group>
+							{listItems
+								.filter(
+									(item) =>
+										(!onlyOnWheel ||
+											wheelListKeys.has(getWheelListKey(item))) &&
+										item.title.toLowerCase().includes(search.toLowerCase()),
 								)
 								.map((item, index) => (
-									<Button
+									<WheelListRow
 										key={`${item.id}-${index}`}
-										variant="subtle"
+										item={item}
+										title={item.title}
+										chance={
+											items.length
+												? (chances.get(getWheelItemKey(item)) ?? 0)
+												: null
+										}
 										onClick={() => {
-											setResult(item);
-											setPanel("result");
+											navigatePanel("result", item);
 										}}
-									>
-										{item.title}
-									</Button>
+									/>
 								))}
 						</Stack>
 					)}
 					{panel === "history" && (
 						<Stack>
 							{history.map((entry) => (
-								<Button
+								<WheelListRow
 									key={entry.id}
-									variant="subtle"
+									item={entry.winner}
+									title={entry.winner?.title || entry.preset_name || "Untitled"}
+									chance={
+										entry.winner &&
+										Array.isArray(entry.wheel_items) &&
+										entry.wheel_items.length
+											? (getWheelChances(entry.wheel_items).get(
+													getWheelItemKey(entry.winner),
+												) ?? 0)
+											: null
+									}
+									meta={[
+										new Date(entry.created_at).toLocaleString(),
+										entry.preset_name,
+									]
+										.filter(Boolean)
+										.join(" · ")}
 									disabled={busy}
 									onClick={() => void openHistory(entry.id)}
-								>
-									{entry.winner?.title || entry.preset_name || entry.id} ·{" "}
-									{new Date(entry.created_at).toLocaleString()}
-								</Button>
+								/>
 							))}
 						</Stack>
 					)}

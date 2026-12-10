@@ -6,7 +6,8 @@ import { getFallbackPosterSrc } from "./glass-poster";
 import {
 	findWheelItemAtPoint,
 	getWheelItemKey,
-	getWheelItemWeight,
+	getWheelPosterBounds,
+	getWheelSectorWeights,
 } from "./wheel-geometry";
 
 export type WheelCanvasProps = {
@@ -90,15 +91,20 @@ export function WheelCanvas(props: WheelCanvasProps) {
 			if (!props.items.length || radius <= 0) return;
 			const centerX = rect.width / 2;
 			const centerY = rect.height / 2;
-			const weights = props.items.map(getWheelItemWeight);
+			const weights = getWheelSectorWeights(props.items);
 			const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+			const lastVisibleIndex = weights.reduce(
+				(last, weight, index) => (weight > 0 ? index : last),
+				-1,
+			);
 			let angle = -Math.PI / 2 + props.rotation;
 
 			props.items.forEach((item, index) => {
+				if (!weights[index]) return;
 				const start = angle;
 				angle += (weights[index] / totalWeight) * Math.PI * 2;
 				const end =
-					index === props.items.length - 1
+					index === lastVisibleIndex
 						? -Math.PI / 2 + props.rotation + Math.PI * 2
 						: angle;
 
@@ -117,8 +123,7 @@ export function WheelCanvas(props: WheelCanvasProps) {
 				const middle = (start + end) / 2;
 				context.translate(centerX, centerY);
 				context.rotate(middle + Math.PI / 2);
-				const coverHeight = radius + 6;
-				const coverWidth = coverHeight * 0.62;
+				const bounds = getWheelPosterBounds(radius, end - start);
 				context.beginPath();
 				context.moveTo(0, 0);
 				context.arc(
@@ -131,12 +136,7 @@ export function WheelCanvas(props: WheelCanvasProps) {
 				context.closePath();
 				context.clip();
 				context.fillStyle = "rgba(255, 255, 255, 0.08)";
-				context.fillRect(
-					-coverWidth / 2,
-					-coverHeight,
-					coverWidth,
-					coverHeight,
-				);
+				context.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
 
 				const originalUrl = item.poster?.trim();
 				const posterUrl =
@@ -174,21 +174,21 @@ export function WheelCanvas(props: WheelCanvasProps) {
 					if (cached.status === "loaded") {
 						const image = cached.image;
 						const scale = Math.max(
-							coverWidth / image.naturalWidth,
-							coverHeight / image.naturalHeight,
+							bounds.width / image.naturalWidth,
+							bounds.height / image.naturalHeight,
 						);
-						const sourceWidth = coverWidth / scale;
-						const sourceHeight = coverHeight / scale;
+						const sourceWidth = bounds.width / scale;
+						const sourceHeight = bounds.height / scale;
 						context.drawImage(
 							image,
 							(image.naturalWidth - sourceWidth) / 2,
 							(image.naturalHeight - sourceHeight) / 2,
 							sourceWidth,
 							sourceHeight,
-							-coverWidth / 2,
-							-coverHeight,
-							coverWidth,
-							coverHeight,
+							bounds.x,
+							bounds.y,
+							bounds.width,
+							bounds.height,
 						);
 					}
 				}
@@ -318,27 +318,30 @@ export function WheelCanvas(props: WheelCanvasProps) {
 			>
 				Wheel with {props.items.length} items
 			</canvas>
-			<ActionIcon
-				aria-label="Roll the wheel"
-				variant="filled"
-				color="blue"
-				radius="xl"
-				size={64}
-				disabled={props.disabled || !props.onRoll}
-				onClick={() => {
-					setHover(null);
-					setSelected(null);
-					props.onRoll?.();
-				}}
-				style={{
-					position: "absolute",
-					left: "50%",
-					top: "50%",
-					transform: "translate(-50%, -50%)",
-				}}
-			>
-				<IconPlayerPlayFilled size={28} />
-			</ActionIcon>
+			{props.onRoll && (
+				<ActionIcon
+					aria-label="Roll the wheel"
+					variant="filled"
+					color="blue"
+					radius="50%"
+					size={96}
+					disabled={props.disabled}
+					onClick={() => {
+						setHover(null);
+						setSelected(null);
+						props.onRoll?.();
+					}}
+					style={{
+						position: "absolute",
+						left: "50%",
+						top: "50%",
+						transform: "translate(-50%, -50%)",
+						border: "4px solid var(--mantine-color-gray-6)",
+					}}
+				>
+					<IconPlayerPlayFilled size={42} />
+				</ActionIcon>
+			)}
 		</div>
 	);
 }
