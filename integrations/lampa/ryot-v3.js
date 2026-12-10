@@ -90,20 +90,31 @@
     var item = percent === 100 ? candidates[hash] : episodeFromSeason(hash, e.data.road);
     if (!item || (item.expires && item.expires < Date.now())) return;
     delete candidates[hash];
-    var key = [item.id, item.season, item.episode].join(':');
+    enqueue([item.id, item.season, item.episode].join(':'), {
+      lot: 'show', progress: 100, identifier: item.id,
+      show_season_number: item.season, show_episode_number: item.episode
+    });
+  }
+
+  function movieMarked(e) {
+    if (!e || e.where !== 'viewed' || !e.card) return;
+    var card = e.card;
+    var source = card.source || 'tmdb';
+    var id = String(card.id || '');
+    if ((source !== 'tmdb' && source !== 'cub') || !/^\d+$/.test(id) ||
+        card.media_type === 'tv' || card.number_of_seasons || card.first_air_date ||
+        (!card.title && card.media_type !== 'movie')) return;
+    enqueue('movie:' + id, { lot: 'movie', progress: 100, identifier: id });
+  }
+
+  function enqueue(key, data) {
     var pending = queue();
     if (pending.some(function (entry) { return entry.key === key; })) return;
     pending.push({
       key: key,
       payload: {
         url: 'https://lampa.mx/',
-        data: {
-          lot: 'show',
-          progress: 100,
-          identifier: item.id,
-          show_season_number: item.season,
-          show_episode_number: item.episode
-        }
+        data: data
       }
     });
     Lampa.Storage.set(pendingKey, pending);
@@ -123,6 +134,7 @@
       onChange: drain
     });
     Lampa.Listener.follow('torrent_file', remember);
+    Lampa.Favorite.listener.follow('add', movieMarked);
     Lampa.Timeline.listener.follow('update', update);
     setInterval(drain, 60000);
     drain();
