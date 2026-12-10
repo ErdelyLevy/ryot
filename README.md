@@ -37,7 +37,64 @@
   <img src="apps/website/public/cta-image.png" alt="Ryot Dashboard" width="700">
 </p>
 
-## Quick Start
+## This fork: Wheel of Next integration
+
+This fork embeds Wheel of Next in the Ryot interface. The Wheel page uses the
+current Ryot session and provides a weighted wheel, presets, virtual
+collections, spin history, and account-synchronised spin settings. It is
+primarily designed for desktop use.
+
+The integration is developed across two repositories and runs as two services:
+
+- **Ryot** (this repository) contains the interface, authentication, and a
+  server route that forwards Wheel requests.
+- **[Wheel of Next](https://github.com/ErdelyLevy/Wheel-of-Next)** contains the
+  wheel API, its selection and history logic, and Liquibase migrations.
+- Both services share PostgreSQL. Ryot initializes its schema first; Wheel then
+  applies its own migrations. Wheel validates the Ryot session through GraphQL
+  and scopes requests to that user.
+
+The integration is under development. The owner migration for existing Wheel
+data has been rehearsed on an isolated copy, but is not a production migration
+procedure. See [integration notes](docs/development/WHEEL-INTEGRATION.md) and
+[decisions](docs/development/DECISIONS.md) before working with existing data.
+The integration notes include historical plans as well as completed work.
+
+### Run the integrated development environment
+
+The supplied local workflow uses Docker Desktop and PowerShell on Windows.
+Check out `feature/wheel-integration` in this repository and
+`feature/ryot-integration` in Wheel of Next. Place the repositories next to one
+another, with the Wheel directory named `Wheel of Next`:
+
+```text
+Git/
+  ryot/
+  Wheel of Next/
+```
+
+From the Ryot directory, run:
+
+```powershell
+.\ci\local\wheel-up.ps1
+```
+
+The script builds the local images and starts a separate Compose project. The
+first run creates a PostgreSQL volume; later runs reuse it. Open **http://localhost:8002**, sign in or create a
+local Ryot account, and select Wheel from the menu. Ryot is published only on
+loopback; PostgreSQL and Wheel do not expose host ports. Local configuration and
+generated secrets live under the ignored `tmp/wheel-integration/` directory.
+
+The database is empty on the first run. Existing installations and OIDC login
+require separate configuration; do not point this development environment at a
+production database. The isolated backup/OIDC-copy workflow is described in the
+[integration notes](docs/development/WHEEL-INTEGRATION.md).
+
+## Upstream Ryot quick start
+
+The following example runs the upstream Ryot image **without** the Wheel
+integration. Use the local workflow above to develop or try this fork's Wheel
+screen.
 
 Create a `docker-compose.yml` file:
 
