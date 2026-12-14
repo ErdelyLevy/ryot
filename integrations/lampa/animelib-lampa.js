@@ -1,4 +1,4 @@
-/* AnimeLib for Lampa — experimental 0.1.0; ES5 syntax */
+/* AnimeLib for Lampa — experimental 0.1.1; ES5 syntax */
 (function () {
     'use strict';
     var API = 'https://api.cdnlibs.org/api';
@@ -74,15 +74,39 @@
     function init() {
         if (window.__animeLibLampa) return;
         window.__animeLibLampa = true;
-        Lampa.Listener.follow('full', function (e) {
-            if (e.type !== 'complite' || !e.object || !e.data || !e.data.movie) return;
-            var render = e.object.activity.render();
-            if (render.find('.view--animelib-custom').length) return;
-            var button = $('<div class="full-start__button selector view--animelib-custom"><span>AnimeLib</span></div>');
-            button.on('hover:enter', function () { search(e.data.movie); });
+        console.log('[AnimeLib] v0.1.1 initialized');
+        function mount(e) {
+            var active = Lampa.Activity.active() || {};
+            var movie = (e && e.data && (e.data.movie || e.data.card)) ||
+                (e && e.movie) || active.card || active.movie;
+            if (!movie || !(movie.title || movie.name || movie.original_title || movie.original_name)) return;
+            var render;
+            try {
+                if (e && e.object && e.object.activity) render = $(e.object.activity.render());
+                else if (active.activity) render = $(active.activity.render());
+            } catch (err) { console.warn('[AnimeLib] render', err); }
+            if (!render || !render.length) render = $('.full-start-new,.full-start').filter(':visible').last();
+            if (!render.length || render.find('.view--animelib-custom').length) return;
             var target = render.find('.full-start-new__buttons,.full-start__buttons').first();
-            if (target.length) target.append(button);
+            if (!target.length) {
+                var existing = render.find('.full-start__button,.full-start-new__button,.view--torrent,.view--online_mod').first();
+                if (existing.length) target = existing.parent();
+            }
+            if (!target.length) return;
+            var button = $('<div class="full-start__button selector view--animelib-custom"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>AnimeLib</span></div>');
+            button.on('hover:enter', function () { search(movie); });
+            target.append(button);
+            console.log('[AnimeLib] button mounted', movie.name || movie.title);
+        }
+        Lampa.Listener.follow('full', function (e) {
+            if (!e || (e.type !== 'complite' && e.type !== 'complete' && e.type !== 'start')) return;
+            mount(e);
+            setTimeout(function () { if ((Lampa.Activity.active() || {}).component === 'full') mount(e); }, 300);
         });
+        if (Lampa.SettingsApi && Lampa.SettingsApi.addComponent) {
+            Lampa.SettingsApi.addComponent({component: 'animelib_custom', name: 'AnimeLib v0.1.1', icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'});
+        }
+        if ((Lampa.Activity.active() || {}).component === 'full') mount();
     }
     if (window.appready) init(); else Lampa.Listener.follow('app', function (e) { if (e.type === 'ready') init(); });
 })();
