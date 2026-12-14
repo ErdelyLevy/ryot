@@ -1,8 +1,30 @@
-/* AnimeLib for Lampa — experimental 0.1.2; ES5 syntax */
+/* AnimeLib for Lampa — experimental 0.2.0; ES5 syntax */
 (function () {
     'use strict';
     var API = 'https://api.cdnlibs.org/api';
     var SITE = 'https://animelib.org/ru/anime/';
+    var TOKEN_KEY = 'animelib_custom_access_token';
+    function token() {
+        try { return (window.localStorage.getItem(TOKEN_KEY) || '').trim(); }
+        catch (err) { return ''; }
+    }
+    function editToken() {
+        if (!Lampa.Input || !Lampa.Input.edit) { notify('Редактор ввода недоступен'); return; }
+        Lampa.Input.edit({title: 'AnimeLib Access Token', value: '', free: true, nosave: true, password: true}, function (v) {
+            v = String(v || '').trim().replace(/^Bearer\s+/i, '');
+            if (!v) return;
+            if (/\s/.test(v)) { notify('Некорректный токен'); return; }
+            try { window.localStorage.setItem(TOKEN_KEY, v); notify('Токен сохранён локально'); }
+            catch (err) { notify('Не удалось сохранить токен'); }
+        });
+    }
+    function resetToken() {
+        try { window.localStorage.removeItem(TOKEN_KEY); notify('Токен удалён'); }
+        catch (err) { notify('Не удалось удалить токен'); }
+    }
+    function headers() {
+        return {'Site-Id': '5', 'Accept': 'application/json', 'Authorization': 'Bearer ' + token()};
+    }
     function notify(s) { Lampa.Noty.show('AnimeLib: ' + s); }
     function errorDetails(x, status) {
         var code = x && x.status || 0;
@@ -13,8 +35,9 @@
         window.open('https://animelib.org/', '_blank');
     }
     function request(path, ok) {
+        if (!token()) { notify('Добавьте Access Token в настройках AnimeLib'); return; }
         $.ajax({url: API + path, dataType: 'json', timeout: 15000,
-            headers: {'Site-Id': '5', 'Accept': 'application/json'}})
+            headers: headers()})
             .done(function (r) {
                 if (r && r.data != null) ok(r.data, r.meta || {});
                 else notify('API: неизвестный формат JSON');
@@ -22,7 +45,7 @@
             .fail(function (x, status) {
                 var info = errorDetails(x, status);
                 console.warn('[AnimeLib] request failed', path.split('?')[0], info);
-                notify(x.status === 403 ? 'HTTP 403: сервер отказал в доступе' :
+                notify(x.status === 401 ? 'HTTP 401: проверьте токен' : x.status === 403 ? 'HTTP 403: сервер отказал в доступе' :
                     !x.status ? 'Нет HTTP-ответа: сеть или CORS' :
                     'API: ' + info);
                 Lampa.Select.show({title: 'AnimeLib: ' + info, items: [
@@ -33,8 +56,9 @@
             });
     }
     function diagnose() {
+        if (!token()) { notify('Токен не задан'); return; }
         $.ajax({url: API + '/anime?limit=1', dataType: 'json', timeout: 15000,
-            headers: {'Site-Id': '5', 'Accept': 'application/json'}})
+            headers: headers()})
             .done(function (r) {
                 notify('Диагностика: HTTP 200; ' + (r && r.data != null ? 'JSON data получен' : 'неизвестный JSON'));
             })
@@ -49,42 +73,29 @@
         Lampa.Select.show({title: title, items: items, onSelect: callback,
             onBack: back || function () { Lampa.Controller.toggle('full'); }});
     }
-    function label(a) { return [a.rus || a.name || a.eng || a.slug_url, a.eng, a.release_year || a.year].filter(Boolean).join(' · '); }
-    function direct(s) {
-        if (typeof s !== 'string') return '';
-        if (s.indexOf('//') === 0) s = 'https:' + s;
-        return /^https:\/\//i.test(s) && /\.(mp4|m3u8|mpd)(?:[?#]|$)/i.test(s) ? s : '';
-    }
-    function streams(data) {
-        var out = [], seen = {};
-        function walk(v, name, depth) {
-            if (!v || depth > 7) return;
-            if (typeof v === 'string') {
-                var u = direct(v);
-                if (u && !seen[u]) { seen[u] = true; out.push({title: name || 'Видео', url: u}); }
-            } else if (Array.isArray(v)) v.forEach(function (x) { walk(x, name, depth + 1); });
-            else if (typeof v === 'object') {
-                var n = [v.team && v.team.name, v.quality || v.label].filter(Boolean).join(' · ') || name;
-                Object.keys(v).forEach(function (k) {
-                    if (/^(video|videos|sources|files|url|src|file|link|players|\d{3,4}p?)$/i.test(k)) walk(v[k], /^\d/.test(k) ? n + ' ' + k : n, depth + 1);
-                });
-            }
-        }
-        walk(data, '', 0); return out;
-    }
+    function label(a) { return [a.rus_name || a.rus || a.name || a.eng_name || a.slug_url, a.eng_name || a.eng, a.releaseDate ? String(a.releaseDate).slice(0, 4) : a.release_year || a.year].filter(Boolean).join(' · '); }
     function episode(a, e, card) {
         request('/episodes/' + encodeURIComponent(e.id), function (d) {
-            var items = streams(d);
-            if (!items.length) { notify('API не предоставил прямой видеопоток. Откройте тайтл на AnimeLib.'); return; }
-            select('AnimeLib · серия ' + e.number, items, function (s) {
-                Lampa.Player.play({url: s.url, title: label(a) + ' · серия ' + e.number, card: card});
+            var players = Array.isArray(d.players) ? d.players : [];
+            var voices = players.filter(function (p) {
+                return p && p.player === 'Animelib' && p.team && p.team.name && p.video && Array.isArray(p.video.quality);
+            }).map(function (p) { return {title: p.team.name, player: p}; });
+            if (!voices.length) { notify('Нет доступных озвучек AnimeLib'); return; }
+            select('AnimeLib · озвучка', voices, function (v) {
+                var items = v.player.video.quality.filter(function (q) {
+                    return q && typeof q.href === 'string' && /^https:\/\//i.test(q.href);
+                }).map(function (q) { return {title: String(q.quality || '') + 'p', url: q.href}; });
+                if (!items.length) { notify('API не предоставил абсолютный адрес видео. Откройте AnimeLib.'); return; }
+                select('AnimeLib · качество', items, function (q) {
+                    Lampa.Player.play({url: q.url, title: label(a) + ' · серия ' + e.number, card: card});
+                }, function () { episode(a, e, card); });
             }, function () { episodes(a, card); });
         });
     }
     function episodes(a, card) {
         var all = [], page = 1;
         function next() {
-            request('/episodes?anime_id=' + encodeURIComponent(a.id) + '&limit=60&page=' + page, function (d, meta) {
+            request('/episodes?anime_id=' + encodeURIComponent(a.slug_url || a.id) + '&limit=60&page=' + page, function (d, meta) {
                 if (!Array.isArray(d)) { notify('Неизвестный формат эпизодов'); return; }
                 d.forEach(function (x) { if (!all.some(function (y) { return y.id === x.id; })) all.push(x); });
                 if (meta.last_page && page < meta.last_page && page < 30) { page++; next(); return; }
@@ -101,14 +112,14 @@
             request('/anime?q=' + encodeURIComponent(query) + '&limit=30', function (d) {
                 if (!Array.isArray(d)) { notify('Неизвестный формат поиска'); return; }
                 if (!d.length && fallback && fallback !== query) { find(fallback, ''); return; }
-                select('AnimeLib · выберите сезон', d.map(function (a) { return {title: label(a), anime: a}; }), function (x) { episodes(x.anime, card); });
+                select('AnimeLib · выберите сезон', d.filter(function (a) { return a.slug_url || a.id; }).map(function (a) { return {title: label(a), anime: a}; }), function (x) { episodes(x.anime, card); });
             });
         } find(q, card.name || card.title);
     }
     function init() {
         if (window.__animeLibLampa) return;
         window.__animeLibLampa = true;
-        console.log('[AnimeLib] v0.1.2 initialized');
+        console.log('[AnimeLib] v0.2.0 initialized');
         function mount(e) {
             var active = Lampa.Activity.active() || {};
             var movie = (e && e.data && (e.data.movie || e.data.card)) ||
@@ -138,7 +149,17 @@
             setTimeout(function () { if ((Lampa.Activity.active() || {}).component === 'full') mount(e); }, 300);
         });
         if (Lampa.SettingsApi && Lampa.SettingsApi.addComponent) {
-            Lampa.SettingsApi.addComponent({component: 'animelib_custom', name: 'AnimeLib v0.1.2', icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'});
+            Lampa.SettingsApi.addComponent({component: 'animelib_custom', name: 'AnimeLib v0.2.0', icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'});
+        }
+        if (Lampa.SettingsApi && Lampa.SettingsApi.addParam) {
+            [
+                {name: 'animelib_token_edit', title: 'Ввести Access Token', desc: 'Хранится локально, не в настройках синхронизации', action: editToken},
+                {name: 'animelib_token_status', title: 'Проверить авторизацию', desc: 'Проверка доступа к API', action: diagnose},
+                {name: 'animelib_token_reset', title: 'Удалить Access Token', desc: 'Удалить локальный токен', action: resetToken}
+            ].forEach(function (p) {
+                Lampa.SettingsApi.addParam({component: 'animelib_custom', param: {name: p.name, type: 'button'},
+                    field: {name: p.title, description: p.desc}, onChange: p.action});
+            });
         }
         if ((Lampa.Activity.active() || {}).component === 'full') mount();
     }
