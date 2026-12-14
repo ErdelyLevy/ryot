@@ -1,14 +1,48 @@
-/* AnimeLib for Lampa — experimental 0.1.1; ES5 syntax */
+/* AnimeLib for Lampa — experimental 0.1.2; ES5 syntax */
 (function () {
     'use strict';
     var API = 'https://api.cdnlibs.org/api';
     var SITE = 'https://animelib.org/ru/anime/';
     function notify(s) { Lampa.Noty.show('AnimeLib: ' + s); }
+    function errorDetails(x, status) {
+        var code = x && x.status || 0;
+        var server = x && x.getResponseHeader ? x.getResponseHeader('server') : '';
+        return 'HTTP ' + code + ' / ' + status + (server ? ' / ' + server : '');
+    }
+    function openSite() {
+        window.open('https://animelib.org/', '_blank');
+    }
     function request(path, ok) {
         $.ajax({url: API + path, dataType: 'json', timeout: 15000,
             headers: {'Site-Id': '5', 'Accept': 'application/json'}})
-            .done(function (r) { if (r && r.data != null) ok(r.data, r.meta || {}); else notify('Неизвестный формат ответа'); })
-            .fail(function (x, status) { notify('API: ' + (x.status || status) + '. Проверьте сеть и CORS.'); });
+            .done(function (r) {
+                if (r && r.data != null) ok(r.data, r.meta || {});
+                else notify('API: неизвестный формат JSON');
+            })
+            .fail(function (x, status) {
+                var info = errorDetails(x, status);
+                console.warn('[AnimeLib] request failed', path.split('?')[0], info);
+                notify(x.status === 403 ? 'HTTP 403: сервер отказал в доступе' :
+                    !x.status ? 'Нет HTTP-ответа: сеть или CORS' :
+                    'API: ' + info);
+                Lampa.Select.show({title: 'AnimeLib: ' + info, items: [
+                    {title: 'Проверить доступ к API', action: diagnose},
+                    {title: 'Открыть сайт AnimeLib', action: openSite}
+                ], onSelect: function (item) { item.action(); },
+                onBack: function () { Lampa.Controller.toggle('full'); }});
+            });
+    }
+    function diagnose() {
+        $.ajax({url: API + '/anime?limit=1', dataType: 'json', timeout: 15000,
+            headers: {'Site-Id': '5', 'Accept': 'application/json'}})
+            .done(function (r) {
+                notify('Диагностика: HTTP 200; ' + (r && r.data != null ? 'JSON data получен' : 'неизвестный JSON'));
+            })
+            .fail(function (x, status) {
+                var result = errorDetails(x, status);
+                console.warn('[AnimeLib] diagnostic', result);
+                notify('Диагностика: ' + result + '. HTTP 0 может означать CORS.');
+            });
     }
     function select(title, items, callback, back) {
         if (!items.length) { notify('Нет результатов'); return; }
@@ -74,7 +108,7 @@
     function init() {
         if (window.__animeLibLampa) return;
         window.__animeLibLampa = true;
-        console.log('[AnimeLib] v0.1.1 initialized');
+        console.log('[AnimeLib] v0.1.2 initialized');
         function mount(e) {
             var active = Lampa.Activity.active() || {};
             var movie = (e && e.data && (e.data.movie || e.data.card)) ||
@@ -104,7 +138,7 @@
             setTimeout(function () { if ((Lampa.Activity.active() || {}).component === 'full') mount(e); }, 300);
         });
         if (Lampa.SettingsApi && Lampa.SettingsApi.addComponent) {
-            Lampa.SettingsApi.addComponent({component: 'animelib_custom', name: 'AnimeLib v0.1.1', icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'});
+            Lampa.SettingsApi.addComponent({component: 'animelib_custom', name: 'AnimeLib v0.1.2', icon: '<svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>'});
         }
         if ((Lampa.Activity.active() || {}).component === 'full') mount();
     }
