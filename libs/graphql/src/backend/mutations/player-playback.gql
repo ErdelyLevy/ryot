@@ -1,0 +1,14 @@
+mutation StartPlayerPlayback($input: PlayerPlaybackStartInput!) {
+	startPlayerPlayback(input: $input) {
+		takeoverRequired
+		checkpoint {
+			...PlayerPlaybackCheckpointPart
+		}
+	}
+}
+
+mutation RecordPlayerPlayback($input: PlayerPlaybackEventInput!) {
+	recordPlayerPlayback(input: $input) {
+		...PlayerPlaybackCheckpointPart
+	}
+}

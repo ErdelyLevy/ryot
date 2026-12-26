@@ -1,4 +1,5 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequestListener } from "@mjackson/node-fetch-server";
 import compression from "compression";
 import express from "express";
@@ -8,6 +9,10 @@ process.env.NODE_ENV ??= "production";
 
 const app = express();
 const build = await import("./build/server/index.js");
+const assetsBuildDirectory = path.resolve(
+	path.dirname(fileURLToPath(import.meta.url)),
+	build.assetsBuildDirectory.replaceAll("\\", "/"),
+);
 const { createRequestHandler } = await import("react-router");
 const handleRequest = createRequestHandler(build, process.env.NODE_ENV);
 
@@ -16,12 +21,12 @@ app.set("trust proxy", "loopback");
 app.use(compression());
 app.use(
 	path.posix.join(build.publicPath, "assets"),
-	express.static(path.join(build.assetsBuildDirectory, "assets"), {
+	express.static(path.join(assetsBuildDirectory, "assets"), {
 		maxAge: "1y",
 		immutable: true,
 	}),
 );
-app.use(build.publicPath, express.static(build.assetsBuildDirectory));
+app.use(build.publicPath, express.static(assetsBuildDirectory));
 app.use(express.static("public", { maxAge: "1h" }));
 app.use(morgan("tiny"));
 app.use(async (request, response, next) => {

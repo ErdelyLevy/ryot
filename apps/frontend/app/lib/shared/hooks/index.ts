@@ -16,6 +16,7 @@ import {
 	type MetadataProgressUpdateInput,
 	type PodcastTranslationExtraInformationInput,
 	type ShowTranslationExtraInformationInput,
+	UpdateMetadataProgressDocument,
 	UpdateUserDocument,
 	UserCollectionsListDocument,
 	UserMetadataGroupsListDocument,
@@ -49,6 +50,7 @@ import {
 	getUserMetadataDetailsQuery,
 	getUserMetadataGroupDetailsQuery,
 	getUserPersonDetailsQuery,
+	queryClient,
 	queryFactory,
 	refreshEntityDetails,
 } from "~/lib/shared/react-query";
@@ -487,6 +489,39 @@ export const useDeployBulkMetadataProgressUpdateMutation = (title?: string) => {
 	});
 
 	return mutation;
+};
+
+export const useUpdateMetadataProgressMutation = (title?: string) => {
+	const events = useApplicationEvents();
+
+	return useMutation({
+		mutationFn: async (input: MetadataProgressUpdateInput) => {
+			const { updateMetadataProgress } = await clientGqlService.request(
+				UpdateMetadataProgressDocument,
+				{ input },
+			);
+			return updateMetadataProgress;
+		},
+		onSuccess: async (_watch, { metadataId }) => {
+			await Promise.all(
+				[
+					queryFactory.media.userMetadataDetails(metadataId).queryKey,
+					queryFactory.media.userEntityRecentlyConsumed(metadataId).queryKey,
+					queryFactory.media.userMetadataList._def,
+					queryFactory.collections.collectionContents._def,
+				].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+			);
+			notifications.show({ color: "green", message: "Progress updated" });
+			events.updateProgress(title || "");
+		},
+		onError: (error) => {
+			notifications.show({
+				color: "red",
+				title: "Couldn't update progress",
+				message: error.message,
+			});
+		},
+	});
 };
 
 export const useAddEntitiesToCollectionMutation = () => {

@@ -1,0 +1,45 @@
+---
+id: ryotfixture
+name: Ryot Fixture
+description: Local synthetic indexer for Ryot Player tests
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - http://ryot-jackett-fixture:19451/
+caps:
+  categories:
+    Movies: Movies
+  modes:
+    search: [q]
+settings: []
+search:
+  paths:
+    - path: search
+  inputs:
+    q: "{{ .Keywords }}"
+  rows:
+    selector: table > tbody > tr
+  fields:
+    category:
+      text: Movies
+    title:
+      selector: a
+    details:
+      selector: a
+      attribute: href
+    download:
+      selector: a
+      attribute: href
+    date:
+      text: now
+    size:
+      text: 1 GB
+    seeders:
+      text: 12
+    leechers:
+      text: 2
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

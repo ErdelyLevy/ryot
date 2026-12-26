@@ -16,7 +16,6 @@ use database_models::{
     },
     review, seen, user_to_entity,
 };
-use database_utils::entity_in_collections_with_collection_to_entity_ids;
 use dependent_collection_utils::{add_entities_to_collection, remove_entities_from_collection};
 use dependent_details_utils::metadata_details;
 use dependent_entity_utils::{
@@ -28,6 +27,8 @@ use dependent_utility_utils::{
     expire_metadata_details_cache, expire_metadata_group_details_cache,
     expire_person_details_cache, expire_user_metadata_groups_list_cache,
     expire_user_metadata_list_cache, expire_user_people_list_cache,
+    expire_user_metadata_details_cache, expire_user_collection_contents_cache,
+    expire_user_collections_list_cache,
 };
 use enum_models::{EntityLot, MediaLot, MediaSource, UserNotificationContent};
 use futures::try_join;
@@ -141,30 +142,45 @@ pub async fn disassociate_metadata(
     user_id: String,
     metadata_id: String,
 ) -> Result<bool> {
+    let txn = ss.db.begin().await?;
     let delete_review = Review::delete_many()
         .filter(review::Column::MetadataId.eq(&metadata_id))
         .filter(review::Column::UserId.eq(&user_id))
-        .exec(&ss.db)
+        .exec(&txn)
         .await?;
     ryot_log!(debug, "Deleted {} reviews", delete_review.rows_affected);
     let delete_seen = Seen::delete_many()
         .filter(seen::Column::MetadataId.eq(&metadata_id))
         .filter(seen::Column::UserId.eq(&user_id))
-        .exec(&ss.db)
+        .exec(&txn)
         .await?;
     ryot_log!(debug, "Deleted {} seen items", delete_seen.rows_affected);
-    let collections_part_of = entity_in_collections_with_collection_to_entity_ids(
-        &user_id,
-        &metadata_id,
-        EntityLot::Metadata,
-        ss,
-    )
-    .await?
-    .into_iter()
-    .map(|(_, id)| id);
+    let owned_collections = Collection::find()
+        .select_only()
+        .column(collection::Column::Id)
+        .filter(collection::Column::UserId.eq(&user_id))
+        .into_tuple::<String>()
+        .all(&txn)
+        .await?;
+    let shared_collections = UserToEntity::find()
+        .select_only()
+        .column(user_to_entity::Column::CollectionId)
+        .filter(user_to_entity::Column::UserId.ne(&user_id))
+        .filter(user_to_entity::Column::CollectionId.is_in(owned_collections.clone()))
+        .into_tuple::<Option<String>>()
+        .all(&txn)
+        .await?
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    let private_collections = owned_collections
+        .into_iter()
+        .filter(|id| !shared_collections.contains(id))
+        .collect::<Vec<_>>();
     let delete_collections = CollectionToEntity::delete_many()
-        .filter(collection_to_entity::Column::Id.is_in(collections_part_of))
-        .exec(&ss.db)
+        .filter(collection_to_entity::Column::MetadataId.eq(&metadata_id))
+        .filter(collection_to_entity::Column::CollectionId.is_in(private_collections))
+        .exec(&txn)
         .await?;
     ryot_log!(
         debug,
@@ -174,9 +190,15 @@ pub async fn disassociate_metadata(
     UserToEntity::delete_many()
         .filter(user_to_entity::Column::MetadataId.eq(metadata_id.clone()))
         .filter(user_to_entity::Column::UserId.eq(user_id.clone()))
-        .exec(&ss.db)
+        .exec(&txn)
         .await?;
-    expire_user_metadata_list_cache(&user_id, ss).await?;
+    txn.commit().await?;
+    try_join!(
+        expire_user_metadata_list_cache(&user_id, ss),
+        expire_user_metadata_details_cache(&user_id, &metadata_id, ss),
+        expire_user_collection_contents_cache(&user_id, "", ss),
+        expire_user_collections_list_cache(&user_id, ss),
+    )?;
     Ok(true)
 }
 

@@ -1,0 +1,9 @@
+{
+    admin off
+    auto_https off
+}
+:8000 {
+    handle_path /backend/* {
+        reverse_proxy app:5000
+    }
+}

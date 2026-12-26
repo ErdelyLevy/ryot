@@ -7061,6 +7061,7 @@ __metadata:
     remix-utils: "npm:9.0.1"
     safe-routes: "npm:1.0.18"
     sanitize-html: "npm:2.18.2"
+    shaka-player: "npm:5.3.8"
     tailwind-merge: "npm:3.4.0"
     tiny-invariant: "npm:1.3.3"
     ts-pattern: "npm:5.9.0"
@@ -19300,6 +19301,13 @@ __metadata:
   version: 1.2.0
   resolution: "setprototypeof@npm:1.2.0"
   checksum: 10/fde1630422502fbbc19e6844346778f99d449986b2f9cdcceb8326730d2f3d9964dbcb03c02aaadaefffecd0f2c063315ebea8b3ad895914bf1afc1747fc172e
+  languageName: node
+  linkType: hard
+
+"shaka-player@npm:5.3.8":
+  version: 5.3.8
+  resolution: "shaka-player@npm:5.3.8"
+  checksum: 10/fc1343ef60e995c628c712d04657c81416bef30fde9b8af1471c350db482a40f18990be7c46b7b36fba90bfd5f0bddb3340f24011d502404ac539570ce4aeb94
   languageName: node
   linkType: hard
 

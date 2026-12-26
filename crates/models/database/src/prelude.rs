@@ -22,6 +22,7 @@ pub use super::metadata_to_metadata_group::Entity as MetadataToMetadataGroup;
 pub use super::metadata_to_person::Entity as MetadataToPerson;
 pub use super::notification_platform::Entity as NotificationPlatform;
 pub use super::person::Entity as Person;
+pub use super::player_playback_checkpoint::Entity as PlayerPlaybackCheckpoint;
 pub use super::review::Entity as Review;
 pub use super::seen::Entity as Seen;
 pub use super::user::Entity as User;

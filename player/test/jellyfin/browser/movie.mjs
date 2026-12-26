@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { browser, createCard, frontend, gql, until, wait } from "./support.mjs";
+
+const { apiKey, metadataId } = await createCard("Ryot Proof Alpha", "MOVIE");
+const history = async () => (await gql("query($id:String!){userMetadataDetails(metadataId:$id){response{history{id state progress animeExtraInformation{episode} showExtraInformation{season episode}} collections{details{collectionName}}}}}", {id:metadataId}, apiKey)).userMetadataDetails.response;
+const { cdp, evaluate, close } = await browser();
+try {
+  const click = label => evaluate(`(() => {
+    const b = [...document.querySelectorAll('button')].find(x => x.offsetParent && !x.disabled && (${JSON.stringify(label)} === "Watch" ? x.textContent.trim() === "Watch" : x.textContent.trim().startsWith(${JSON.stringify(label)})));
+    if (!b) return false; b.click(); return true;
+  })()`);
+  assert.equal((await cdp("Network.setCookie", {url:frontend, name:"Auth", value:apiKey, httpOnly:true, sameSite:"Lax"})).success, true);
+  await cdp("Page.navigate", {url:frontend + "/media/item/" + metadataId});
+  await until(() => evaluate("(()=>{const tab=[...document.querySelectorAll('[role=tab]')].find(x=>x.offsetParent&&x.textContent.trim()==='Actions');if(!tab)return false;if(tab.getAttribute('aria-selected')!=='true')tab.click();return true})()"), "Actions tab missing");
+  await until(() => click("Watch"), "Player button missing");
+  await until(() => evaluate("!!document.querySelector('input[name=username]')"), "Jellyfin login missing");
+  await evaluate("(() => { for (const [name,value] of [['username','ryot-proof-alpha'],['password','Disposable alpha pass 9271']]) { const input=document.querySelector('input[name='+name+']'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value); input.dispatchEvent(new Event('input',{bubbles:true})); } })()");
+  await until(() => click("Link account"), "Jellyfin link button missing");
+  await until(() => click("Select"), "Jellyfin source missing");
+  await until(() => evaluate("document.querySelector('video')?.readyState >= 1"), "Video not loaded");
+  await until(() => evaluate("document.querySelectorAll('video track[kind=subtitles]').length === 2"), "External and embedded subtitle tracks missing");
+  await evaluate("[...document.querySelectorAll('video track[kind=subtitles]')].forEach(t => t.track.mode='hidden')");
+  await until(() => evaluate("[...document.querySelectorAll('video track[kind=subtitles]')].every(t => t.track.cues?.length > 0)"), "Subtitle cues not loaded");
+  const cues = await evaluate("[...document.querySelectorAll('video track[kind=subtitles]')].map(t=>t.track.cues[0].text)");
+  assert.ok(cues.some(text => /Synthetic subtitle/.test(text)));
+  assert.ok(cues.some(text => /Synthetic embedded subtitle/.test(text)));
+  console.log("PASS browser: external and embedded Jellyfin subtitle cues");
+  await evaluate("(async()=>{const v=document.querySelector('video');v.muted=true;await v.play()})()");
+  await until(() => evaluate("document.querySelector('video').currentTime >= 2.5"), "Playback did not progress");
+  const pausedAt = await evaluate("(()=>{const v=document.querySelector('video');v.pause();return v.currentTime})()");
+  const partial = await until(async () => { const data = await history(); return Number(data.history[0]?.progress) >= 10 && data.history[0]; }, "Progress missing");
+  assert.equal(partial.state, "IN_PROGRESS");
+  await cdp("Input.dispatchKeyEvent", {type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await cdp("Input.dispatchKeyEvent", {type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await until(() => evaluate("!document.querySelector('video')"), "Player did not close");
+  await cdp("Page.reload");
+  await until(() => evaluate("(()=>{const tab=[...document.querySelectorAll('[role=tab]')].find(x=>x.offsetParent&&x.textContent.trim()==='Actions');if(!tab)return false;if(tab.getAttribute('aria-selected')!=='true')tab.click();return true})()"), "Actions tab missing");
+  await until(() => click("Watch"), "Player button missing after reload");
+  await until(() => evaluate("document.body.innerText.includes('Previously selected')"), "Remembered source missing after reload");
+  await until(() => click("Select"), "Jellyfin source missing after reload");
+  await until(() => evaluate("document.querySelector('video')?.readyState >= 1"), "Video not loaded after reload");
+  const resumed = await until(() => evaluate("document.querySelector('video')?.currentTime || 0"), "Position not restored");
+  assert.ok(Math.abs(resumed-pausedAt)<0.5, 'Incorrect restored position: '+resumed+' expected '+pausedAt);
+  await evaluate("document.querySelector('video').muted=true");
+  await until(() => click("Resume at"), "Resume confirmation missing");
+  await wait(2000);
+  await until(() => evaluate("document.querySelector('video').currentTime > " + (resumed + 0.3)), "Resumed playback did not advance");
+  await evaluate("(()=>{const v=document.querySelector('video');v.currentTime=v.duration-0.8})()");
+  await until(() => evaluate("!document.querySelector('video').seeking"), "Seek did not finish");
+  await evaluate("(async()=>{const v=document.querySelector('video');v.muted=true;await v.play()})()");
+  await until(() => evaluate("document.querySelector('video').ended"), "Seek playback did not reach end");
+  assert.equal((await history()).history[0].state, "IN_PROGRESS", "Seek marked playback complete");
+  await cdp("Input.dispatchKeyEvent", {type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await cdp("Input.dispatchKeyEvent", {type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await until(() => evaluate("!document.querySelector('video')"), "Player did not close after seeking");
+  await until(() => evaluate("(()=>{const tab=[...document.querySelectorAll('[role=tab]')].find(x=>x.offsetParent&&x.textContent.trim()==='Actions');if(!tab)return false;if(tab.getAttribute('aria-selected')!=='true')tab.click();return true})()"), "Actions tab missing");
+  await until(() => click("Watch"), "Player button missing after seeking");
+  await until(() => click("Select"), "Jellyfin source missing after seeking");
+  await until(() => evaluate("document.querySelector('video')?.readyState >= 1"), "Video not loaded after seeking");
+  await evaluate("document.querySelector('video').muted=true");
+  await until(() => click("Start over"), "Restart button missing");
+  await evaluate("(()=>{const v=document.querySelector('video');v.muted=true;v.playbackRate=2})()");
+  const completed = await until(async () => {const data=await history();return data.history[0]?.state === 'COMPLETED' && data;}, "Completion missing");
+  assert.equal(completed.history.length,1);
+  assert.equal(completed.history[0].id,partial.id);
+  console.log("PASS browser: Jellyfin link, playback, exact resume, seek protection and completion in same history entry");
+} catch (error) {
+  console.error(await evaluate("document.body.innerText.slice(-1200)").catch(() => ""));
+  throw error;
+} finally {
+  await close();
+}

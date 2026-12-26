@@ -53,6 +53,8 @@ import { withQuery } from "ufo";
 import { z } from "zod";
 import { CopyableTextInput } from "~/components/common";
 import { IntegrationLogs } from "~/components/integration-logs";
+import { TorrentSourceSettings } from "~/components/routes/media-item/torrent-source-settings";
+import { getPlayerServiceAvailable } from "~/lib/player-service.server";
 import {
 	applicationBaseUrl,
 	PRO_REQUIRED_MESSAGE,
@@ -64,6 +66,7 @@ import {
 	useCoreDetails,
 	useDashboardLayoutData,
 	useNonHiddenUserCollections,
+	useUserDetails,
 } from "~/lib/shared/hooks";
 import {
 	convertEnumToSelectData,
@@ -81,7 +84,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 			undefined,
 		),
 	]);
-	return { userIntegrations };
+	return { userIntegrations, playerAvailable: getPlayerServiceAvailable() };
 };
 
 export const meta = () => {
@@ -139,6 +142,7 @@ export const action = async ({ request }: Route.ActionArgs) => {
 
 export default function Page() {
 	const loaderData = useLoaderData<typeof loader>();
+	const userDetails = useUserDetails();
 	const actionData = useActionData<typeof action>();
 	const [createOrUpdateData, setCreateOrUpdateData] = useState<
 		Integration | null | undefined
@@ -148,6 +152,7 @@ export default function Page() {
 		<Container size="xs">
 			<Stack>
 				<Title>Integrations settings</Title>
+				{loaderData.playerAvailable && !userDetails.accessLinkId && !userDetails.isDisabled ? <Paper p="md" withBorder><Stack><Title order={3}>Ryot Player: Search Source</Title><TorrentSourceSettings ownerId={userDetails.id} /></Stack></Paper> : null}
 				{loaderData.userIntegrations.length > 0 ? (
 					loaderData.userIntegrations.map((i, idx) => (
 						<DisplayIntegration

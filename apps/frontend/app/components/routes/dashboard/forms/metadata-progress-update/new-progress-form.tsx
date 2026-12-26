@@ -11,6 +11,7 @@ import { convertTimestampToUtcString } from "~/lib/shared/date-utils";
 import {
 	useDeployBulkMetadataProgressUpdateMutation,
 	useMetadataDetails,
+	useUpdateMetadataProgressMutation,
 } from "~/lib/shared/hooks";
 import { useMetadataProgressUpdate } from "~/lib/state/media";
 import {
@@ -42,6 +43,9 @@ export const MetadataNewProgressUpdateForm = (
 	const [{ data: metadataDetails }] = useMetadataDetails(props.metadataId);
 	const deployBulkMetadataProgressUpdate =
 		useDeployBulkMetadataProgressUpdateMutation(metadataDetails?.title);
+	const updateMetadataProgress = useUpdateMetadataProgressMutation(
+		metadataDetails?.title,
+	);
 	const { advanceOnboardingTourStep } = useOnboardingTour();
 
 	const form = useSavedForm<{
@@ -156,8 +160,19 @@ export const MetadataNewProgressUpdateForm = (
 					)
 					.exhaustive();
 
-				updates.push({ change, metadataId: metadataToUpdate.metadataId });
-				await deployBulkMetadataProgressUpdate.mutateAsync(updates);
+				const input = { change, metadataId: metadataToUpdate.metadataId };
+				if (updates.length > 0) {
+					await deployBulkMetadataProgressUpdate.mutateAsync([
+						...updates,
+						input,
+					]);
+				} else {
+					try {
+						await updateMetadataProgress.mutateAsync(input);
+					} catch {
+						return;
+					}
+				}
 				advanceOnboardingTourStep();
 				form.clearSavedState();
 				props.onSubmit();
@@ -196,7 +211,10 @@ export const MetadataNewProgressUpdateForm = (
 					data-autofocus
 					variant="outline"
 					className={OnboardingTourStepTarget.AddAudiobookToWatchedHistory}
-					loading={deployBulkMetadataProgressUpdate.isPending}
+					loading={
+						updateMetadataProgress.isPending ||
+						deployBulkMetadataProgressUpdate.isPending
+					}
 				>
 					Submit
 				</Button>

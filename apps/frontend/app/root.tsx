@@ -44,7 +44,7 @@ import {
 import classes from "~/styles/common.module.css";
 
 const theme = createTheme({
-	fontFamily: "Poppins",
+	fontFamily: "Poppins, sans-serif",
 	components: {
 		Alert: Alert.extend({ defaultProps: { p: "xs" } }),
 		ActionIcon: ActionIcon.extend({

@@ -22,6 +22,9 @@ pub use media_specifics::*;
 mod metadata_models;
 pub use metadata_models::*;
 
+mod player_playback;
+pub use player_playback::*;
+
 mod translation;
 pub use translation::*;
 

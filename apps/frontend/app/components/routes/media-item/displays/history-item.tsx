@@ -15,7 +15,12 @@ import {
 	isNumber,
 	isString,
 } from "@ryot/ts-utils";
-import { IconBubble, IconEdit, IconX } from "@tabler/icons-react";
+import {
+	IconBubble,
+	IconEdit,
+	IconPercentage,
+	IconX,
+} from "@tabler/icons-react";
 import type { HumanizeDurationOptions } from "humanize-duration-ts";
 import { Fragment, type ReactNode, type RefObject } from "react";
 import { Form } from "react-router";
@@ -31,6 +36,7 @@ import {
 } from "~/lib/shared/hooks";
 import { refreshEntityDetails } from "~/lib/shared/react-query";
 import { openConfirmationModal } from "~/lib/shared/ui-utils";
+import { isActiveWatch, useMetadataProgressUpdate } from "~/lib/state/media";
 import { EditHistoryItemModal } from "../modals/edit-history-modal";
 import type { History } from "../types";
 
@@ -43,6 +49,7 @@ export const HistoryItem = (props: {
 	reviewsVirtuosoRef: RefObject<VirtuosoHandle | null>;
 }) => {
 	const submit = useConfirmSubmit();
+	const { initializeMetadataToUpdate } = useMetadataProgressUpdate();
 	const coreDetails = useCoreDetails();
 	const { data: userMetadataDetails } = useUserMetadataDetails(
 		props.metadataId,
@@ -191,6 +198,20 @@ export const HistoryItem = (props: {
 					<ActionIcon color="blue" onClick={open}>
 						<IconEdit size={20} />
 					</ActionIcon>
+					{isActiveWatch(props.history) ? (
+						<ActionIcon
+							color="blue"
+							aria-label="Set progress for this history entry"
+							onClick={() =>
+								initializeMetadataToUpdate({
+									metadataId: props.metadataId,
+									seenId: props.history.id,
+								})
+							}
+						>
+							<IconPercentage size={20} />
+						</ActionIcon>
+					) : null}
 				</Flex>
 				<Stack gap={4}>
 					<Flex gap="lg" align="center">

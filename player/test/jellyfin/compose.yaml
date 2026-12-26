@@ -1,0 +1,26 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:10.11
+    volumes:
+      - ${RYOT_PROOF_LIBRARY_DIR:?Set the temporary library path}:/media:ro
+    tmpfs:
+      - /config
+      - /cache
+    ports:
+      - "127.0.0.1:19337:8096"
+  player:
+    build:
+      context: ${RYOT_PROOF_SERVICE_DIR:?Set the Player service path}
+    environment:
+      JELLYFIN_URL: http://jellyfin:8096
+      TORZNAB_URL: ${TORZNAB_URL:-}
+      TORZNAB_API_KEY: ${TORZNAB_API_KEY:-}
+      RYOT_PLAYER_INTERNAL_KEY: local-jellyfin-proof-internal-key-9271
+      RYOT_PLAYER_LINK_KEY: a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+    volumes:
+      - player_data:/data
+    ports:
+      - "127.0.0.1:19338:3010"
+
+volumes:
+  player_data:

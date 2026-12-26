@@ -8,7 +8,7 @@ import {
 	useMetadataTranslationValue,
 	useUserMetadataDetails,
 } from "~/lib/shared/hooks";
-import { useMetadataProgressUpdate } from "~/lib/state/media";
+import { isActiveWatch, useMetadataProgressUpdate } from "~/lib/state/media";
 import { DisplaySeasonOrEpisodeDetails } from "./season-episode-details";
 
 export const DisplayPodcastEpisode = (props: {
@@ -22,6 +22,11 @@ export const DisplayPodcastEpisode = (props: {
 	const { initializeMetadataToUpdate } = useMetadataProgressUpdate();
 	const numTimesEpisodeSeen =
 		userMetadataDetails?.podcastProgress?.[props.index]?.timesSeen || 0;
+	const episodeInProgress = userMetadataDetails?.history.some(
+		(watch) =>
+			isActiveWatch(watch) &&
+			watch.podcastExtraInformation?.episode === props.episode.number,
+	);
 	const podcastExtraInformation = useMemo(
 		() => ({ episode: props.episode.number }),
 		[props.episode.number],
@@ -58,7 +63,11 @@ export const DisplayPodcastEpisode = (props: {
 						});
 					}}
 				>
-					{numTimesEpisodeSeen > 0 ? "Re-listen this" : "Mark as listened"}
+					{episodeInProgress
+						? "Set progress"
+						: numTimesEpisodeSeen > 0
+							? "Re-listen this"
+							: "Mark as listened"}
 				</Button>
 			</DisplaySeasonOrEpisodeDetails>
 		</Box>

@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: test-db
+      POSTGRES_USER: test-user
+      POSTGRES_PASSWORD: local-disposable
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "test-user", "-d", "test-db"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  app:
+    image: ${RYOT_PROOF_BACKEND_IMAGE:?Set a disposable test backend image}
+    pull_policy: never
+    command: ["/tmp/backend"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://test-user:local-disposable@db:5432/test-db
+      SERVER_ADMIN_ACCESS_TOKEN: test-admin-access-token-for-e2e-tests
+      FRONTEND_URL: http://localhost:8000
+      BACKEND_PORT: "5000"
+      DISABLE_TELEMETRY: "true"
+      RUST_MIN_STACK: "16777216"
+      SERVER_DISABLE_BACKGROUND_JOBS: ${RYOT_PROOF_DISABLE_JOBS:-true}
+  proxy:
+    image: caddy:2.9.1-alpine
+    ports:
+      - "127.0.0.1:11303:8000"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks: [default, loopback_gateway]
+networks:
+  default:
+    internal: true
+  loopback_gateway:

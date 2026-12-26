@@ -10,6 +10,7 @@ export const DisplayShowSeasonEpisodesModal = (props: {
 	metadataId: string;
 	openedShowSeason: number | undefined;
 	setOpenedShowSeason: (v: number | undefined) => void;
+	onPlayEpisode?: (season: number, episode: number) => void;
 }) => {
 	const [{ data: metadataDetails }] = useMetadataDetails(props.metadataId);
 	const showSpecifics = metadataDetails?.showSpecifics;
@@ -33,6 +34,7 @@ export const DisplayShowSeasonEpisodesModal = (props: {
 				<DisplayShowSeasonEpisodes
 					metadataId={props.metadataId}
 					openedShowSeason={props.openedShowSeason}
+					onPlayEpisode={props.onPlayEpisode}
 				/>
 			) : null}
 		</Drawer>
@@ -42,6 +44,7 @@ export const DisplayShowSeasonEpisodesModal = (props: {
 const DisplayShowSeasonEpisodes = (props: {
 	openedShowSeason: number;
 	metadataId: string;
+	onPlayEpisode?: (season: number, episode: number) => void;
 }) => {
 	const { data: userMetadataDetails } = useUserMetadataDetails(
 		props.metadataId,
@@ -65,6 +68,7 @@ const DisplayShowSeasonEpisodes = (props: {
 							seasonIdx={props.openedShowSeason}
 							metadataId={props.metadataId}
 							episodeProgress={seasonProgress?.episodes[episodeIdx]}
+							onPlayEpisode={props.onPlayEpisode}
 						/>
 					)}
 				/>

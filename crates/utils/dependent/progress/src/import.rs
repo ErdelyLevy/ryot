@@ -41,7 +41,7 @@ fn completed_change(
     }
 }
 
-fn matches_episode(seen: &seen::Model, extra: &ExtraInformation) -> bool {
+pub(super) fn matches_episode(seen: &seen::Model, extra: &ExtraInformation) -> bool {
     seen.show_extra_information == extra.show_ei
         && seen.anime_extra_information == extra.anime_ei
         && seen.manga_extra_information == extra.manga_ei
@@ -55,6 +55,7 @@ pub async fn commit_import_seen_item(
     ss: &Arc<SupportingService>,
     input: ImportOrExportMetadataItemSeen,
 ) -> Result<()> {
+    let _guard = lock_metadata_progress(user_id, metadata_id).await;
     let common = MetadataProgressUpdateCommonInput {
         manual_time_spent: input.manual_time_spent,
         show_season_number: input.show_season_number,
@@ -66,11 +67,12 @@ pub async fn commit_import_seen_item(
         podcast_episode_number: input.podcast_episode_number,
     };
     if is_import {
-        return metadata_progress_update_inner(
+        metadata_progress_update_locked(
             user_id,
             ss,
             MetadataProgressUpdateInput {
                 metadata_id: metadata_id.clone(),
+                seen_id: None,
                 change: MetadataProgressUpdateChange::CreateNewCompleted(completed_change(
                     input.started_on,
                     input.ended_on,
@@ -78,19 +80,14 @@ pub async fn commit_import_seen_item(
                 )),
             },
             None,
-            None,
+            false,
         )
-        .await;
+        .await?;
+        return Ok(());
     }
     let meta = metadata_details(ss, metadata_id).await?.response;
     let extra = create_extra_information(&meta.lot, &common)?;
-    let history = Seen::find()
-        .filter(seen::Column::UserId.eq(user_id))
-        .filter(seen::Column::MetadataId.eq(metadata_id))
-        .filter(seen::Column::State.ne(SeenState::Dropped))
-        .order_by_desc(seen::Column::LastUpdatedOn)
-        .all(&ss.db)
-        .await?;
+    let history = get_seen_history(user_id, metadata_id, &ss.db).await?;
     let (previous, has_completed) = matching_history(&history, &extra);
     let key = UserLevelCacheKey {
         user_id: user_id.clone(),
@@ -136,15 +133,16 @@ pub async fn commit_import_seen_item(
     if previous.is_some() && input.progress.is_none() {
         return Ok(());
     }
-    metadata_progress_update_inner(
+    metadata_progress_update_locked(
         user_id,
         ss,
         MetadataProgressUpdateInput {
             change,
             metadata_id: metadata_id.clone(),
+            seen_id: previous.map(|item| item.id),
         },
-        Some(previous),
         input.progress,
+        false,
     )
     .await?;
     if finished {
@@ -163,10 +161,7 @@ fn matching_history(
     extra: &ExtraInformation,
 ) -> (Option<seen::Model>, bool) {
     let mut matching = history.iter().filter(|seen| matches_episode(seen, extra));
-    let previous = matching
-        .clone()
-        .find(|seen| seen.progress < dec!(100))
-        .cloned();
+    let previous = matching.clone().find(|seen| is_open(seen)).cloned();
     let has_completed = matching.any(|seen| seen.state == SeenState::Completed);
     (previous, has_completed)
 }

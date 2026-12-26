@@ -3,11 +3,7 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 use application_utils::calculate_average_rating_for_user;
 use common_models::{EntityWithLot, UserLevelCacheKey};
-use database_models::{
-    functions::get_user_to_entity_association,
-    prelude::{Metadata, Seen},
-    seen,
-};
+use database_models::{functions::get_user_to_entity_association, prelude::Seen, seen};
 use database_utils::{
     entity_in_collections_with_details, item_reviews, server_key_validation_guard,
 };
@@ -25,7 +21,7 @@ use media_models::{
     UserMediaNextEntry, UserMetadataDetailsEpisodeProgress, UserMetadataDetailsShowSeasonProgress,
 };
 use rust_decimal::dec;
-use sea_orm::{ColumnTrait, EntityTrait, QuerySelect};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
 use supporting_service::SupportingService;
 
 pub async fn user_metadata_details(
@@ -55,10 +51,11 @@ pub async fn user_metadata_details(
                 item_reviews(&user_id, &metadata_id, entity_lot, true, ss),
                 entity_in_collections_with_details(&user_id, &metadata_id, entity_lot, ss),
                 get_user_to_entity_association(&ss.db, &user_id, &metadata_id, entity_lot),
-                Metadata::find_by_id(&metadata_id)
+                Seen::find()
+                    .filter(seen::Column::MetadataId.eq(&metadata_id))
+                    .filter(seen::Column::State.eq(SeenState::Completed))
                     .select_only()
                     .column_as(seen::Column::Id.count(), "num_times_seen")
-                    .left_join(Seen)
                     .into_tuple::<(i64,)>()
                     .one(&ss.db)
                     .map_err(|_| anyhow!("Metadata not found")),
@@ -66,10 +63,12 @@ pub async fn user_metadata_details(
 
             let in_progress = history
                 .iter()
-                .find(|h| h.state == SeenState::InProgress || h.state == SeenState::OnAHold)
+                .find(|h| h.state == SeenState::InProgress)
+                .or_else(|| history.iter().find(|h| h.state == SeenState::OnAHold))
                 .cloned();
             let next_entry = history.first().and_then(|h| {
                 if let Some(s) = &media_details.model.show_specifics {
+                    let current = h.show_extra_information.as_ref()?;
                     let all_episodes = s
                         .seasons
                         .iter()
@@ -85,11 +84,11 @@ pub async fn user_metadata_details(
                         })
                         .collect_vec();
                     let next = all_episodes.iter().position(|e| {
-                        e.season == Some(h.show_extra_information.as_ref().unwrap().season)
-                            && e.episode == Some(h.show_extra_information.as_ref().unwrap().episode)
+                        e.season == Some(current.season) && e.episode == Some(current.episode)
                     });
                     Some(all_episodes.get(next? + 1)?.clone())
                 } else if let Some(p) = &media_details.model.podcast_specifics {
+                    let current = h.podcast_extra_information.as_ref()?;
                     let all_episodes = p
                         .episodes
                         .iter()
@@ -98,17 +97,19 @@ pub async fn user_metadata_details(
                             ..Default::default()
                         })
                         .collect_vec();
-                    let next = all_episodes.iter().position(|e| {
-                        e.episode == Some(h.podcast_extra_information.as_ref().unwrap().episode)
-                    });
+                    let next = all_episodes
+                        .iter()
+                        .position(|e| e.episode == Some(current.episode));
                     Some(all_episodes.get(next? + 1)?.clone())
-                } else if let Some(_anime_spec) = &media_details.model.anime_specifics {
-                    h.anime_extra_information.as_ref().and_then(|hist| {
-                        hist.episode.map(|e| UserMediaNextEntry {
-                            episode: Some(e + 1),
+                } else if let Some(anime) = &media_details.model.anime_specifics {
+                    let current = h.anime_extra_information.as_ref()?.episode?;
+                    let next = current.checked_add(1)?;
+                    (current > 0 && anime.episodes.is_none_or(|total| total >= next)).then_some(
+                        UserMediaNextEntry {
+                            episode: Some(next),
                             ..Default::default()
-                        })
-                    })
+                        },
+                    )
                 } else if let Some(_manga_spec) = &media_details.model.manga_specifics {
                     h.manga_extra_information.as_ref().and_then(|hist| {
                         hist.chapter
@@ -126,7 +127,8 @@ pub async fn user_metadata_details(
                 }
             });
             let average_rating = calculate_average_rating_for_user(&user_id, &reviews);
-            let seen_by_user_count = history.len();
+            let completed = history.iter().filter(|h| h.state == SeenState::Completed);
+            let seen_by_user_count = completed.clone().count();
             let show_progress = match media_details.model.show_specifics {
                 None => None,
                 Some(show_specifics) => {
@@ -134,17 +136,17 @@ pub async fn user_metadata_details(
                     for season in show_specifics.seasons {
                         let mut episodes = vec![];
                         for episode in season.episodes {
-                            let seen = history
-                                .iter()
+                            let times_seen = completed
+                                .clone()
                                 .filter(|h| {
                                     h.show_extra_information.as_ref().is_some_and(|s| {
                                         s.season == season.season_number
                                             && s.episode == episode.episode_number
                                     })
                                 })
-                                .collect_vec();
+                                .count();
                             episodes.push(UserMetadataDetailsEpisodeProgress {
-                                times_seen: seen.len(),
+                                times_seen,
                                 episode_number: episode.episode_number,
                             })
                         }
@@ -168,16 +170,16 @@ pub async fn user_metadata_details(
                     Some(podcast_specifics) => {
                         let mut episodes = vec![];
                         for episode in podcast_specifics.episodes {
-                            let seen = history
-                                .iter()
+                            let times_seen = completed
+                                .clone()
                                 .filter(|h| {
                                     h.podcast_extra_information
                                         .as_ref()
                                         .is_some_and(|s| s.episode == episode.number)
                                 })
-                                .collect_vec();
+                                .count();
                             episodes.push(UserMetadataDetailsEpisodeProgress {
-                                times_seen: seen.len(),
+                                times_seen,
                                 episode_number: episode.number,
                             })
                         }

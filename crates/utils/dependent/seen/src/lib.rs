@@ -1,22 +1,18 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashSet, hash::Hash, sync::Arc};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use common_models::{ChangeCollectionToEntitiesInput, DefaultCollection, EntityToCollectionInput};
 use common_utils::SHOW_SPECIAL_SEASON_NAMES;
 use database_models::{
-    prelude::{Metadata, Seen},
+    collection, collection_to_entity, metadata,
+    prelude::{Collection, CollectionToEntity, Metadata, Seen},
     seen,
 };
 use dependent_collection_utils::{add_entities_to_collection, remove_entities_from_collection};
-use dependent_details_utils::metadata_details;
 use dependent_models::{ApplicationCacheKeyDiscriminants, ExpireCacheKeyInput};
 use enum_models::{EntityLot, MediaLot, SeenState};
-use itertools::Itertools;
-use rust_decimal::{
-    Decimal,
-    prelude::{One, ToPrimitive},
-};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use rust_decimal::{Decimal, prelude::ToPrimitive};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use supporting_service::SupportingService;
 
 pub async fn metadata_seen_history(
@@ -41,78 +37,90 @@ pub async fn is_metadata_finished_by_user(
     let metadata = Metadata::find_by_id(metadata_id)
         .one(&ss.db)
         .await?
-        .unwrap();
+        .ok_or_else(|| anyhow!("Metadata not found"))?;
     let seen_history = metadata_seen_history(user_id, metadata_id, ss).await?;
-    let is_finished = if metadata.lot == MediaLot::Podcast
-        || metadata.lot == MediaLot::Show
-        || metadata.lot == MediaLot::Anime
-        || metadata.lot == MediaLot::Manga
-    {
-        // DEV: If all episodes have been seen the same number of times, the media can be
-        // considered finished.
-        let all_episodes = if let Some(s) = metadata.show_specifics {
-            s.seasons
-                .into_iter()
-                .filter(|s| !SHOW_SPECIAL_SEASON_NAMES.contains(&s.name.as_str()))
+    let is_finished = has_completed_metadata(&metadata, &seen_history);
+    Ok((is_finished, seen_history))
+}
+
+fn covers_required_entries<T: Eq + Hash>(
+    required: impl IntoIterator<Item = T>,
+    completed: impl IntoIterator<Item = T>,
+) -> bool {
+    let mut required = required.into_iter().peekable();
+    if required.peek().is_none() {
+        return false;
+    }
+    let completed = completed.into_iter().collect::<HashSet<_>>();
+    required.all(|entry| completed.contains(&entry))
+}
+
+fn has_completed_metadata(metadata: &metadata::Model, history: &[seen::Model]) -> bool {
+    let mut completed = history
+        .iter()
+        .filter(|row| row.state == SeenState::Completed);
+    match metadata.lot {
+        MediaLot::Show => {
+            let Some(show) = &metadata.show_specifics else {
+                return false;
+            };
+            let required = show
+                .seasons
+                .iter()
+                .filter(|s| {
+                    s.season_number != 0 && !SHOW_SPECIAL_SEASON_NAMES.contains(&s.name.as_str())
+                })
                 .flat_map(|s| {
                     s.episodes
-                        .into_iter()
-                        .map(move |e| format!("{}-{}", s.season_number, e.episode_number))
-                })
-                .collect_vec()
-        } else if let Some(p) = metadata.podcast_specifics {
-            p.episodes
-                .into_iter()
-                .map(|e| format!("{}", e.number))
-                .collect_vec()
-        } else if let Some(e) = metadata.anime_specifics.and_then(|a| a.episodes) {
-            (1..e + 1).map(|e| format!("{e}")).collect_vec()
-        } else if let Some(c) = metadata.manga_specifics.and_then(|m| m.chapters) {
-            let one = Decimal::one();
-            (0..c.to_u32().unwrap_or(0))
-                .map(|i| Decimal::from(i) + one)
-                .map(|d| d.to_string())
-                .collect_vec()
-        } else {
-            vec![]
-        };
-        if all_episodes.is_empty() {
-            return Ok((true, seen_history));
-        }
-        let mut bag =
-            HashMap::<String, i32>::from_iter(all_episodes.iter().cloned().map(|e| (e, 0)));
-        seen_history
-            .clone()
-            .into_iter()
-            .map(|h| {
-                if let Some(s) = h.show_extra_information {
-                    format!("{}-{}", s.season, s.episode)
-                } else if let Some(p) = h.podcast_extra_information {
-                    format!("{}", p.episode)
-                } else if let Some(a) = h.anime_extra_information.and_then(|a| a.episode) {
-                    format!("{a}")
-                } else if let Some(m) = h.manga_extra_information.and_then(|m| m.chapter) {
-                    format!("{m}")
-                } else {
-                    String::new()
-                }
-            })
-            .for_each(|ep| {
-                bag.entry(ep).and_modify(|c| *c += 1);
+                        .iter()
+                        .map(move |e| (s.season_number, e.episode_number))
+                });
+            let watched = completed.filter_map(|row| {
+                row.show_extra_information
+                    .as_ref()
+                    .map(|entry| (entry.season, entry.episode))
             });
-        let values = bag.values().cloned().collect_vec();
-
-        let min_value = values.iter().min();
-        let max_value = values.iter().max();
-
-        match (min_value, max_value) {
-            (Some(min), Some(max)) => min == max && *min != 0,
-            _ => false,
+            covers_required_entries(required, watched)
         }
-    } else {
-        seen_history.iter().any(|h| h.state == SeenState::Completed)
-    };
-    Ok((is_finished, seen_history))
+        MediaLot::Podcast => {
+            let Some(podcast) = &metadata.podcast_specifics else {
+                return false;
+            };
+            covers_required_entries(
+                podcast.episodes.iter().map(|entry| entry.number),
+                completed.filter_map(|row| {
+                    row.podcast_extra_information
+                        .as_ref()
+                        .map(|entry| entry.episode)
+                }),
+            )
+        }
+        MediaLot::Anime => {
+            let Some(total) = metadata.anime_specifics.as_ref().and_then(|a| a.episodes) else {
+                return false;
+            };
+            covers_required_entries(
+                1..=total,
+                completed.filter_map(|row| row.anime_extra_information.as_ref()?.episode),
+            )
+        }
+        MediaLot::Manga => {
+            let Some(total) = metadata
+                .manga_specifics
+                .as_ref()
+                .and_then(|m| m.chapters)
+                .and_then(|c| c.to_u32())
+            else {
+                return false;
+            };
+            covers_required_entries(
+                (1..=total).map(Decimal::from),
+                completed
+                    .filter_map(|row| Some(row.manga_extra_information.as_ref()?.chapter?.floor())),
+            )
+        }
+        _ => completed.next().is_some(),
+    }
 }
 
 pub async fn handle_after_metadata_seen_tasks(
@@ -150,6 +158,59 @@ pub async fn handle_after_metadata_seen_tasks(
         )
     };
     remove_entities_from_collection(&DefaultCollection::Watchlist.to_string()).await?;
+    let metadata = Metadata::find_by_id(&seen.metadata_id)
+        .one(&ss.db)
+        .await?
+        .ok_or_else(|| anyhow!("Metadata not found"))?;
+    if matches!(
+        metadata.lot,
+        MediaLot::Podcast | MediaLot::Show | MediaLot::Anime | MediaLot::Manga
+    ) {
+        let history = metadata_seen_history(&seen.user_id, &seen.metadata_id, ss).await?;
+        let finished = has_completed_metadata(&metadata, &history);
+        let actively_watching = history.iter().any(|row| row.state == SeenState::InProgress);
+        let between_episodes = !finished
+            && history
+                .first()
+                .is_some_and(|row| row.state == SeenState::Completed);
+        let in_progress = actively_watching || between_episodes;
+        let completed_collection = DefaultCollection::Completed.to_string();
+        let progress_collection = DefaultCollection::InProgress.to_string();
+        let monitoring_collection = DefaultCollection::Monitoring.to_string();
+        let memberships = CollectionToEntity::find()
+            .inner_join(Collection)
+            .filter(collection::Column::UserId.eq(&seen.user_id))
+            .filter(collection_to_entity::Column::MetadataId.eq(&seen.metadata_id))
+            .filter(collection::Column::Name.is_in([
+                &completed_collection,
+                &progress_collection,
+                &monitoring_collection,
+            ]))
+            .select_only()
+            .column(collection::Column::Name)
+            .into_tuple::<String>()
+            .all(&ss.db)
+            .await?;
+        for (collection, should_contain) in [
+            (&completed_collection, finished),
+            (&progress_collection, in_progress),
+        ] {
+            match (memberships.contains(collection), should_contain) {
+                (false, true) => {
+                    add_entities_to_collection(collection).await?;
+                }
+                (true, false) => {
+                    remove_entities_from_collection(collection).await?;
+                }
+                _ => {}
+            }
+        }
+        if in_progress && !memberships.contains(&monitoring_collection) {
+            add_entities_to_collection(&monitoring_collection).await?;
+        }
+        return Ok(());
+    }
+
     match seen.state {
         SeenState::InProgress => {
             for col in &[DefaultCollection::InProgress, DefaultCollection::Monitoring] {
@@ -162,30 +223,12 @@ pub async fn handle_after_metadata_seen_tasks(
                 .ok();
         }
         SeenState::Completed => {
-            let metadata = metadata_details(ss, &seen.metadata_id).await?;
-            if matches!(
-                metadata.response.lot,
-                MediaLot::Podcast | MediaLot::Show | MediaLot::Anime | MediaLot::Manga
-            ) {
-                let (is_complete, _) =
-                    is_metadata_finished_by_user(&seen.user_id, &seen.metadata_id, ss).await?;
-                if is_complete {
-                    remove_entities_from_collection(&DefaultCollection::InProgress.to_string())
-                        .await?;
-                    add_entities_to_collection(&DefaultCollection::Completed.to_string()).await?;
-                } else {
-                    for col in &[DefaultCollection::InProgress, DefaultCollection::Monitoring] {
-                        add_entities_to_collection(&col.to_string()).await.ok();
-                    }
-                }
-            } else {
-                add_entities_to_collection(&DefaultCollection::Completed.to_string())
-                    .await
-                    .ok();
-                for col in &[DefaultCollection::InProgress, DefaultCollection::Monitoring] {
-                    remove_entities_from_collection(&col.to_string()).await.ok();
-                }
-            };
+            add_entities_to_collection(&DefaultCollection::Completed.to_string())
+                .await
+                .ok();
+            for col in &[DefaultCollection::InProgress, DefaultCollection::Monitoring] {
+                remove_entities_from_collection(&col.to_string()).await.ok();
+            }
         }
     };
     cache_service::expire_key(

@@ -7,7 +7,9 @@ import {
 	Flex,
 	Group,
 	Image,
+	Loader,
 	Menu,
+	Modal,
 	Paper,
 	ScrollArea,
 	SimpleGrid,
@@ -25,6 +27,7 @@ import {
 	MediaSource,
 	MergeMetadataDocument,
 	type MetadataProgressUpdateChange,
+	type SeenPartFragment,
 	SeenState,
 	UpdateSeenItemDocument,
 	UserReviewScale,
@@ -51,13 +54,17 @@ import {
 	IconVideo,
 } from "@tabler/icons-react";
 import {
+	Fragment,
 	forwardRef,
+	lazy,
 	type ReactNode,
+	Suspense,
 	useCallback,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
-import { data, Form, Link, useLoaderData } from "react-router";
+import { data, Form, Link, useLoaderData, useLocation, useNavigate } from "react-router";
 import { Virtuoso, VirtuosoGrid, type VirtuosoHandle } from "react-virtuoso";
 import { $path } from "safe-routes";
 import { match } from "ts-pattern";
@@ -96,15 +103,19 @@ import { VideoGameSpecificsDisplay } from "~/components/routes/media-item/displa
 import { VideoIframe } from "~/components/routes/media-item/displays/video-iframe";
 import { MergeMetadataModal } from "~/components/routes/media-item/modals/merge-metadata-modal";
 import { DisplayShowSeasonEpisodesModal } from "~/components/routes/media-item/modals/show-season-episodes-modal";
+import type { ShowPlayerEpisode } from "~/components/routes/media-item/ryot-player";
+import { getPlayerFixture } from "~/lib/player-fixture.server";
+import { getPlayerServiceAvailable } from "~/lib/player-service.server";
 import { MEDIA_DETAILS_HEIGHT, reviewYellow } from "~/lib/shared/constants";
 import { convertTimestampToUtcString, dayjsLib } from "~/lib/shared/date-utils";
 import {
 	useConfirmSubmit,
-	useDeployBulkMetadataProgressUpdateMutation,
 	useMetadataDetails,
 	useMetadataGroupDetails,
 	useMetadataGroupTranslationValue,
 	useMetadataTranslationValue,
+	useUpdateMetadataProgressMutation,
+	useUserDetails,
 	useUserMetadataDetails,
 	useUserPreferences,
 } from "~/lib/shared/hooks";
@@ -120,6 +131,8 @@ import {
 } from "~/lib/shared/ui-utils";
 import { zodDateTimeString } from "~/lib/shared/validation";
 import {
+	getWatchLabel,
+	isActiveWatch,
 	useAddEntityToCollections,
 	useMetadataProgressUpdate,
 	useReviewEntity,
@@ -139,6 +152,18 @@ import type { Route } from "./+types/_dashboard.media.item.$id._index";
 
 const searchParamsSchema = z.object({ defaultTab: z.string().optional() });
 
+const RyotPlayerModal = lazy(() =>
+	import("~/components/routes/media-item/ryot-player")
+		.then((module) => ({ default: module.RyotPlayerModal }))
+		.catch(() => ({
+			default: ({ onClose }: { onClose: () => void }) => (
+				<Modal opened centered title="Ryot Player" onClose={onClose}>
+					<Alert color="red">Could not load the player.</Alert>
+				</Modal>
+			),
+		})),
+);
+
 export type SearchParams = z.infer<typeof searchParamsSchema>;
 
 export const loader = async ({ request, params }: Route.LoaderArgs) => {
@@ -147,7 +172,12 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		z.object({ id: z.string() }),
 	);
 	const query = parseSearchQuery(request, searchParamsSchema);
-	return { query, metadataId };
+	return {
+		query,
+		metadataId,
+		playerFixture: getPlayerFixture(metadataId),
+		jellyfinEnabled: getPlayerServiceAvailable(),
+	};
 };
 
 export const meta = () => {
@@ -239,6 +269,7 @@ const editSeenItem = z.object({
 export default function Page() {
 	const loaderData = useLoaderData<typeof loader>();
 	const submit = useConfirmSubmit();
+	const userDetails = useUserDetails();
 	const userPreferences = useUserPreferences();
 
 	const [metadataDetails, isMetadataPartialStatusActive] = useMetadataDetails(
@@ -272,6 +303,11 @@ export default function Page() {
 	const { initializeMetadataToUpdate } = useMetadataProgressUpdate();
 	const [_r, setEntityToReview] = useReviewEntity();
 	const [openedShowSeason, setOpenedShowSeason] = useState<number>();
+	const [playerRequest, setPlayerRequest] = useState<{
+		metadataId: string;
+		ownerId: string;
+		episode?: ShowPlayerEpisode;
+	} | null>(null);
 	const { advanceOnboardingTourStep } = useOnboardingTour();
 	const [_a, setAddEntityToCollectionsData] = useAddEntityToCollections();
 
@@ -291,30 +327,51 @@ export default function Page() {
 	});
 
 	const title = metadataTitleTranslation || metadataDetails.data?.title || "";
+	const playerSource = loaderData.playerFixture;
+	const playerAvailable =
+		!userDetails.accessLinkId &&
+		(!!playerSource || loaderData.jellyfinEnabled) &&
+		[MediaLot.Movie, MediaLot.Show, MediaLot.Anime].some(
+			(lot) => lot === metadataDetails.data?.lot,
+		);
+	const openPlayer = (episode?: ShowPlayerEpisode) => {
+		setOpenedShowSeason(undefined);
+		setPlayerRequest({
+			metadataId: loaderData.metadataId,
+			ownerId: userDetails.id,
+			episode,
+		});
+	};
+	const location = useLocation();
+	const navigate = useNavigate();
+	useEffect(() => {
+		if (playerAvailable && location.state?.openPlayer && metadataDetails.data) {
+			setPlayerRequest({ metadataId: loaderData.metadataId, ownerId: userDetails.id });
+			navigate(location.pathname + location.search, { replace: true, state: null });
+		}
+	}, [playerAvailable, location, navigate, metadataDetails.data, loaderData.metadataId, userDetails.id]);
 	const description =
 		metadataDescriptionTranslation || metadataDetails.data?.description;
 	const nextEntry = userMetadataDetails.data?.nextEntry;
-	const inProgress = userMetadataDetails.data?.inProgress;
+	const history = userMetadataDetails.data?.history;
+	const activeWatches = history?.filter(isActiveWatch) ?? [];
+	const inProgress = activeWatches.at(0);
 	const firstGroupAssociated = metadataDetails.data?.groups.at(0);
 	const videos = [...(metadataDetails.data?.assets.remoteVideos || [])];
 	const [{ data: metadataGroupDetails }] = useMetadataGroupDetails(
 		firstGroupAssociated?.id,
 		userPreferences.featuresEnabled.media.groups && !!firstGroupAssociated?.id,
 	);
-	const deployBulkMetadataProgressUpdate =
-		useDeployBulkMetadataProgressUpdateMutation(title);
+	const updateMetadataProgress = useUpdateMetadataProgressMutation(title);
 
 	const changeProgress = useCallback(
-		(change: MetadataProgressUpdateChange) =>
-			deployBulkMetadataProgressUpdate.mutate([
-				{ change, metadataId: loaderData.metadataId },
-			]),
-		[deployBulkMetadataProgressUpdate.mutate, loaderData.metadataId],
-	);
-
-	const changeProgressState = useCallback(
-		(state: SeenState) => changeProgress({ changeLatestState: state }),
-		[changeProgress],
+		(change: MetadataProgressUpdateChange, seenId?: string) =>
+			updateMetadataProgress.mutate({
+				change,
+				seenId,
+				metadataId: loaderData.metadataId,
+			}),
+		[updateMetadataProgress.mutate, loaderData.metadataId],
 	);
 
 	const metadataGroupTitleTranslation = useMetadataGroupTranslationValue({
@@ -397,28 +454,26 @@ export default function Page() {
 			`Disc #${metadataDetails.data.musicSpecifics.discNumber}`,
 	].filter(Boolean);
 
-	const PutOnHoldMenuItem = () => {
-		return (
-			<Menu.Item onClick={() => changeProgressState(SeenState.OnAHold)}>
-				Put on hold
-			</Menu.Item>
-		);
-	};
-	const DropMenuItem = () => {
-		return (
-			<Menu.Item onClick={() => changeProgressState(SeenState.Dropped)}>
+	const watchStateActions = (watch: SeenPartFragment, allowHold = true) => (
+		<>
+			{allowHold && watch.state !== SeenState.OnAHold ? (
+				<Menu.Item
+					onClick={() =>
+						changeProgress({ changeLatestState: SeenState.OnAHold }, watch.id)
+					}
+				>
+					Put on hold
+				</Menu.Item>
+			) : null}
+			<Menu.Item
+				onClick={() =>
+					changeProgress({ changeLatestState: SeenState.Dropped }, watch.id)
+				}
+			>
 				Mark as dropped
 			</Menu.Item>
-		);
-	};
-	const StateChangeButtons = () => {
-		return (
-			<>
-				<PutOnHoldMenuItem />
-				<DropMenuItem />
-			</>
-		);
-	};
+		</>
+	);
 
 	return (
 		<Container>
@@ -428,7 +483,30 @@ export default function Page() {
 						openedShowSeason={openedShowSeason}
 						metadataId={loaderData.metadataId}
 						setOpenedShowSeason={setOpenedShowSeason}
+						onPlayEpisode={
+							playerAvailable
+								? (season, episode) =>
+										openPlayer({ kind: "show", season, episode })
+								: undefined
+						}
 					/>
+					{playerAvailable &&
+					playerRequest?.metadataId === loaderData.metadataId &&
+					playerRequest.ownerId === userDetails.id ? (
+						<Suspense fallback={<Loader size="sm" role="status" />}>
+							<RyotPlayerModal
+								key={`${userDetails.id}:${loaderData.metadataId}`}
+								ownerId={userDetails.id}
+								metadata={metadataDetails.data}
+								details={userMetadataDetails.data}
+								title={title}
+								source={playerSource}
+								jellyfinEnabled={loaderData.jellyfinEnabled}
+								initialEpisode={playerRequest.episode}
+								onClose={() => setPlayerRequest(null)}
+							/>
+						</Suspense>
+					) : null}
 					<MediaDetailsLayout
 						title={title}
 						assets={metadataDetails.data.assets}
@@ -551,14 +629,12 @@ export default function Page() {
 						{inProgress ? (
 							<Alert icon={<IconAlertCircle />} variant="outline">
 								You are currently {getVerb(Verb.Read, metadataDetails.data.lot)}
-								ing{" "}
-								{inProgress.podcastExtraInformation
-									? `EP-${inProgress.podcastExtraInformation.episode}`
-									: inProgress.showExtraInformation
-										? `S${inProgress.showExtraInformation.season}-E${inProgress.showExtraInformation.episode}`
-										: "this"}{" "}
-								({Number(inProgress.progress).toFixed(2)}
+								ing {getWatchLabel(inProgress)} (
+								{Number(inProgress.progress).toFixed(2)}
 								%)
+								{activeWatches.length > 1
+									? ` · ${activeWatches.length} open history entries`
+									: null}
 							</Alert>
 						) : null}
 						<Tabs variant="outline" value={tab} onChange={(t) => setTab(t)}>
@@ -691,6 +767,7 @@ export default function Page() {
 								/>
 								<MediaScrollArea>
 									<SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+										{playerAvailable ? <Button variant="outline" leftSection={<IconPlayerPlay size={16} />} onClick={() => openPlayer()}>Watch</Button> : null}
 										<Menu shadow="md">
 											<Menu.Target>
 												<Button variant="outline">Update progress</Button>
@@ -700,32 +777,27 @@ export default function Page() {
 													<>
 														<Menu.Label>Shows</Menu.Label>
 														{nextEntry ? (
-															<>
-																<Menu.Item
-																	onClick={() => {
-																		initializeMetadataToUpdate({
-																			metadataId: loaderData.metadataId,
-																			showSeasonNumber:
-																				nextEntry.season || undefined,
-																			showEpisodeNumber:
-																				nextEntry.episode || undefined,
-																		});
-																	}}
-																>
-																	Mark{" "}
-																	{`S${nextEntry.season}-E${nextEntry.episode}`}{" "}
-																	as seen
-																</Menu.Item>
-																<PutOnHoldMenuItem />
-															</>
+															<Menu.Item
+																onClick={() => {
+																	initializeMetadataToUpdate({
+																		metadataId: loaderData.metadataId,
+																		showSeasonNumber:
+																			nextEntry.season ?? undefined,
+																		showEpisodeNumber:
+																			nextEntry.episode ?? undefined,
+																	});
+																}}
+															>
+																Mark{" "}
+																{`S${nextEntry.season}-E${nextEntry.episode}`}{" "}
+																as seen
+															</Menu.Item>
 														) : null}
-														{userMetadataDetails.data.history.length !== 0 ? (
-															<DropMenuItem />
-														) : (
+														{history?.length === 0 ? (
 															<Menu.Item disabled>
 																No history. Update from the seasons tab.
 															</Menu.Item>
-														)}
+														) : null}
 													</>
 												) : null}
 												{metadataDetails.data.lot === MediaLot.Anime ? (
@@ -742,10 +814,6 @@ export default function Page() {
 															Mark EP-
 															{nextEntry?.episode || 1} as watched
 														</Menu.Item>
-														{nextEntry ? <PutOnHoldMenuItem /> : null}
-														{userMetadataDetails.data.history.length !== 0 ? (
-															<DropMenuItem />
-														) : null}
 													</>
 												) : null}
 												{metadataDetails.data.lot === MediaLot.Manga ? (
@@ -769,68 +837,62 @@ export default function Page() {
 																	: `VOL-${nextEntry.volume}`)}{" "}
 															as read
 														</Menu.Item>
-														{nextEntry ? <PutOnHoldMenuItem /> : null}
-														{userMetadataDetails.data.history.length !== 0 ? (
-															<DropMenuItem />
-														) : null}
 													</>
 												) : null}
 												{metadataDetails.data.lot === MediaLot.Podcast ? (
 													<>
 														<Menu.Label>Podcasts</Menu.Label>
 														{nextEntry ? (
-															<>
-																<Menu.Item
-																	onClick={() => {
-																		initializeMetadataToUpdate({
-																			metadataId: loaderData.metadataId,
-																			podcastEpisodeNumber:
-																				nextEntry.episode || undefined,
-																		});
-																	}}
-																>
-																	Mark EP-
-																	{nextEntry.episode} as listened
-																</Menu.Item>
-																<PutOnHoldMenuItem />
-															</>
+															<Menu.Item
+																onClick={() => {
+																	initializeMetadataToUpdate({
+																		metadataId: loaderData.metadataId,
+																		podcastEpisodeNumber:
+																			nextEntry.episode ?? undefined,
+																	});
+																}}
+															>
+																Mark EP-
+																{nextEntry.episode} as listened
+															</Menu.Item>
 														) : null}
-														{userMetadataDetails.data.history.length !== 0 ? (
-															<DropMenuItem />
-														) : (
+														{history?.length === 0 ? (
 															<Menu.Item disabled>
 																No history. Update from the episodes tab.
 															</Menu.Item>
-														)}
+														) : null}
 													</>
 												) : null}
-												{userMetadataDetails.data.inProgress ? (
-													<>
-														<Menu.Label>In progress</Menu.Label>
-														<Menu.Item
-															onClick={() => {
-																initializeMetadataToUpdate({
-																	metadataId: loaderData.metadataId,
-																});
-															}}
-														>
-															Set progress
-														</Menu.Item>
-														{!METADATA_LOTS_WITH_GRANULAR_UPDATES.includes(
-															metadataDetails.data.lot,
-														) ? (
-															<StateChangeButtons />
-														) : null}
-														<Menu.Item
-															onClick={() =>
-																changeProgress({
-																	changeLatestInProgress: "100",
-																})
-															}
-														>
-															I finished it
-														</Menu.Item>
-													</>
+												{activeWatches.length > 0 ? (
+													activeWatches.map((watch) => (
+														<Fragment key={watch.id}>
+															<Menu.Label>
+																{getWatchLabel(watch, "In progress")} ·{" "}
+																{Number(watch.progress)}%
+															</Menu.Label>
+															<Menu.Item
+																onClick={() => {
+																	initializeMetadataToUpdate({
+																		metadataId: loaderData.metadataId,
+																		seenId: watch.id,
+																	});
+																}}
+															>
+																Set progress
+															</Menu.Item>
+															{watchStateActions(watch)}
+															<Menu.Item
+																onClick={() =>
+																	changeProgress(
+																		{ changeLatestInProgress: "100" },
+																		watch.id,
+																	)
+																}
+															>
+																I finished it
+															</Menu.Item>
+														</Fragment>
+													))
 												) : !METADATA_LOTS_WITH_GRANULAR_UPDATES.includes(
 														metadataDetails.data.lot,
 													) ? (
@@ -866,6 +928,15 @@ export default function Page() {
 															{getVerb(Verb.Read, metadataDetails.data.lot)}{" "}
 															history
 														</Menu.Item>
+													</>
+												) : history?.[0] &&
+													history[0].state !== SeenState.Dropped ? (
+													<>
+														<Menu.Label>
+															Latest entry ·{" "}
+															{getWatchLabel(history[0], "History")}
+														</Menu.Label>
+														{watchStateActions(history[0], Boolean(nextEntry))}
 													</>
 												) : null}
 											</Menu.Dropdown>

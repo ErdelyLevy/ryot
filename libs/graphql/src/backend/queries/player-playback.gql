@@ -1,0 +1,25 @@
+fragment PlayerPlaybackCheckpointPart on PlayerPlaybackCheckpoint {
+	seenId
+	sourceId
+	positionMs
+	durationMs
+	watchedRanges {
+		startMs
+		endMs
+	}
+	leaseVersion
+	eventSequence
+	completed
+}
+
+query PlayerPlaybackCheckpoint($key: PlayerPlaybackKeyInput!) {
+	playerPlaybackCheckpoint(key: $key) {
+		...PlayerPlaybackCheckpointPart
+	}
+}
+
+query RecoverPlayerPlayback($key: PlayerPlaybackKeyInput!, $sessionId: String!) {
+	recoverPlayerPlayback(key: $key, sessionId: $sessionId) {
+		...PlayerPlaybackCheckpointPart
+	}
+}

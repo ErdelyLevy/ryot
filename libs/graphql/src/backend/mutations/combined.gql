@@ -294,6 +294,12 @@ mutation DeployBulkMetadataProgressUpdate(
 	deployBulkMetadataProgressUpdate(input: $input)
 }
 
+mutation UpdateMetadataProgress($input: MetadataProgressUpdateInput!) {
+	updateMetadataProgress(input: $input) {
+		...SeenPart
+	}
+}
+
 mutation InitiateTwoFactorSetup {
 	initiateTwoFactorSetup {
 		secret

@@ -17,8 +17,9 @@ import {
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
-	type EntityLot,
-	type MediaLot,
+	DisassociateMetadataDocument,
+	EntityLot,
+	MediaLot,
 	UserReviewScale,
 	UserToMediaReason,
 } from "@ryot/generated/graphql/backend/graphql";
@@ -30,11 +31,14 @@ import {
 	IconBookmarkOff,
 	IconEye,
 	IconMessage,
+	IconPlayerPlay,
 	IconRosetteDiscountCheck,
+	IconTrash,
 } from "@tabler/icons-react";
+import { useMutation } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 import { forwardRef, memo, useCallback, useMemo } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { match } from "ts-pattern";
 import {
 	useAddEntitiesToCollectionMutation,
@@ -45,8 +49,11 @@ import {
 	useRemoveEntitiesFromCollectionMutation,
 	useUserDetails,
 	useUserPreferences,
+	useDashboardLayoutData,
 } from "~/lib/shared/hooks";
 import { getMetadataIcon } from "~/lib/shared/media-utils";
+import { clientGqlService, queryClient } from "~/lib/shared/react-query";
+import { openConfirmationModal } from "~/lib/shared/ui-utils";
 import {
 	useAddEntityToCollections,
 	useMetadataProgressUpdate,
@@ -176,6 +183,7 @@ const EntityActionButton = (props: {
 			label={<Text fz={10}>{props.consumeButtonIndicatorLabel}</Text>}
 		>
 			<ActionIcon
+				aria-label={props.label}
 				onClick={props.onClick}
 				className={props.className}
 				{...props.entityButtonProps}
@@ -191,6 +199,8 @@ const EntityActionButton = (props: {
 
 type ActionButtonsProps = {
 	mode: string;
+	onWatch?: () => void;
+	onDelete?: () => void;
 	onReview: () => void;
 	onConsume: () => void;
 	isFirstItem?: boolean;
@@ -209,6 +219,7 @@ const ActionButtons = memo((props: ActionButtonsProps) => {
 
 	return (
 		<>
+			{props.onWatch ? <EntityActionButton icon={IconPlayerPlay} mode={props.mode} colorName="blue" label="Watch" onClick={props.onWatch} entityButtonProps={entityButtonProps} /> : null}
 			{props.interactionButtons.includes("consume") && (
 				<EntityActionButton
 					icon={IconEye}
@@ -255,6 +266,9 @@ const ActionButtons = memo((props: ActionButtonsProps) => {
 					entityButtonProps={entityButtonProps}
 				/>
 			)}
+			{props.onDelete ? (
+				<EntityActionButton icon={IconTrash} mode={props.mode} colorName="red" label="Remove from library" onClick={props.onDelete} entityButtonProps={entityButtonProps} />
+			) : null}
 		</>
 	);
 });
@@ -289,6 +303,8 @@ const BaseEntityDisplayItemComponent = forwardRef<
 	const mode = useCurrentColorSchema();
 	const coreDetails = useCoreDetails();
 	const userDetails = useUserDetails();
+	const navigate = useNavigate();
+	const { playerAvailable } = useDashboardLayoutData();
 	const userPreferences = useUserPreferences();
 	const [_r, setEntityToReview] = useReviewEntity();
 	const ratingScale = userPreferences.general.reviewScale;
@@ -299,6 +315,23 @@ const BaseEntityDisplayItemComponent = forwardRef<
 	const MediaIcon = props.mediaLot ? getMetadataIcon(props.mediaLot) : null;
 	const removeEntitiesFromCollection =
 		useRemoveEntitiesFromCollectionMutation();
+	const removeMetadata = useMutation({
+		mutationFn: async (metadataId: string) => {
+			const result = await clientGqlService.request(DisassociateMetadataDocument, { metadataId });
+			if (!result.disassociateMetadata) throw new Error("Could not remove this item.");
+		},
+		onSuccess: async () => {
+			await queryClient.invalidateQueries();
+			notifications.show({ color: "green", message: "Removed from your library" });
+		},
+		onError: () => notifications.show({ color: "red", message: "Could not remove this item. Please try again." }),
+	});
+	const handleDelete = useCallback(() => {
+		openConfirmationModal(
+			"Remove this item from your library and your private collections? Your history and reviews for it will also be deleted. Shared collections are not changed.",
+			() => removeMetadata.mutate(props.entityId),
+		);
+	}, [props.entityId, removeMetadata.mutate]);
 	const { alreadyInCollectionNames } = useEntityAlreadyInCollections(
 		props.entityId,
 		props.entityLot,
@@ -406,6 +439,8 @@ const BaseEntityDisplayItemComponent = forwardRef<
 	const actionButtonsProps = useMemo(
 		() => ({
 			mode,
+			onWatch: playerAvailable && !userDetails.accessLinkId && !userDetails.isDisabled && props.entityLot === EntityLot.Metadata && [MediaLot.Movie, MediaLot.Show, MediaLot.Anime].some(lot => lot === props.mediaLot) ? () => navigate(`/media/item/${encodeURIComponent(props.entityId)}`, { state: { openPlayer: true } }) : undefined,
+			onDelete: props.entityLot === EntityLot.Metadata && !userDetails.accessLinkId && !userDetails.isDisabled ? handleDelete : undefined,
 			alreadyInWatchlist,
 			onReview: handleReview,
 			onConsume: handleConsume,
@@ -417,7 +452,9 @@ const BaseEntityDisplayItemComponent = forwardRef<
 		}),
 		[
 			mode,
+			playerAvailable, userDetails.accessLinkId, userDetails.isDisabled, props.entityLot, props.mediaLot, props.entityId, navigate,
 			handleReview,
+			handleDelete,
 			handleConsume,
 			props.isFirstItem,
 			alreadyInWatchlist,

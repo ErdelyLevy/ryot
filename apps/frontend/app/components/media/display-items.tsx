@@ -160,7 +160,7 @@ export const MetadataDisplayItem = (props: {
 			isPartialStatusActive={isMetadataPartialStatusActive}
 			image={metadataImageTranslation || images.at(0)}
 			title={metadataTitleTranslation || metadataDetails?.title}
-			interactionButtons={["collection", "consume", "review", "watchlist"]}
+			interactionButtons={["collection", "consume"]}
 			hasInteracted={
 				props.shouldHighlightNameIfInteracted &&
 				userMetadataDetails?.hasInteracted

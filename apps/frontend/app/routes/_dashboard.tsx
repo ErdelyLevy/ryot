@@ -59,6 +59,7 @@ import {
 	getThemeIcon,
 } from "~/components/routes/dashboard/navigation/navigation-config";
 import { desktopSidebarCollapsedCookie } from "~/components/routes/dashboard/utils";
+import { getPlayerServiceAvailable } from "~/lib/player-service.server";
 import { LOGO_IMAGE_URL } from "~/lib/shared/constants";
 import {
 	useConfirmSubmit,
@@ -106,6 +107,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 		!isDemoInstance;
 
 	return {
+		playerAvailable: getPlayerServiceAvailable(),
 		userDetails,
 		coreDetails,
 		isDemoInstance,

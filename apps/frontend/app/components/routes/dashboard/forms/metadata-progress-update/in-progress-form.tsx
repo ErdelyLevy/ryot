@@ -20,22 +20,22 @@ import { match } from "ts-pattern";
 import { useSavedForm } from "~/lib/hooks/use-saved-form";
 import { dayjsLib } from "~/lib/shared/date-utils";
 import {
-	useDeployBulkMetadataProgressUpdateMutation,
 	useMetadataDetails,
+	useUpdateMetadataProgressMutation,
 } from "~/lib/shared/hooks";
-import { useMetadataProgressUpdate } from "~/lib/state/media";
+import { getWatchLabel } from "~/lib/state/media";
 import type { MetadataInProgressFormProps } from "./utils/form-types";
 
 export const MetadataInProgressUpdateForm = (
 	props: MetadataInProgressFormProps,
 ) => {
-	const { metadataToUpdate } = useMetadataProgressUpdate();
 	const [{ data: metadataDetails }] = useMetadataDetails(props.metadataId);
-	const deployBulkMetadataProgressUpdate =
-		useDeployBulkMetadataProgressUpdateMutation(metadataDetails?.title);
+	const updateMetadataProgress = useUpdateMetadataProgressMutation(
+		metadataDetails?.title,
+	);
 
 	const form = useSavedForm<{ progress: number }>({
-		storageKeyPrefix: `MetadataInProgressUpdateForm-${props.metadataId}`,
+		storageKeyPrefix: `MetadataInProgressUpdateForm-${props.inProgress.id}`,
 		initialValues: { progress: Number(props.inProgress.progress) },
 		validate: {
 			progress: (value) => {
@@ -46,13 +46,14 @@ export const MetadataInProgressUpdateForm = (
 		},
 	});
 
-	if (!metadataToUpdate || !metadataDetails) return null;
+	if (!metadataDetails) return null;
+	const episodeWatch = props.inProgress.animeExtraInformation?.episode != null;
 
 	const total =
 		metadataDetails.bookSpecifics?.pages ||
 		metadataDetails.movieSpecifics?.runtime ||
 		metadataDetails.mangaSpecifics?.chapters ||
-		metadataDetails.animeSpecifics?.episodes ||
+		(!episodeWatch && metadataDetails.animeSpecifics?.episodes) ||
 		metadataDetails.audioBookSpecifics?.runtime ||
 		metadataDetails.visualNovelSpecifics?.length;
 
@@ -75,18 +76,24 @@ export const MetadataInProgressUpdateForm = (
 	return (
 		<form
 			onSubmit={form.onSubmit(async (values) => {
-				await deployBulkMetadataProgressUpdate.mutateAsync([
-					{
-						metadataId: metadataToUpdate.metadataId,
+				try {
+					await updateMetadataProgress.mutateAsync({
+						metadataId: props.metadataId,
+						seenId: props.inProgress.id,
 						change: { changeLatestInProgress: values.progress.toString() },
-					},
-				]);
+					});
+				} catch {
+					return;
+				}
 				form.clearSavedState();
 				props.onSubmit();
 			})}
 		>
 			<Stack>
 				<Stack gap="xs">
+					<Text size="sm" fw={500}>
+						{getWatchLabel(props.inProgress, "Watch progress")}
+					</Text>
 					<Text size="xs" c="dimmed">
 						Last updated on{" "}
 						{dayjsLib(props.inProgress.lastUpdatedOn).format("LLL")}
@@ -148,7 +155,7 @@ export const MetadataInProgressUpdateForm = (
 					size="xs"
 					type="submit"
 					variant="outline"
-					loading={deployBulkMetadataProgressUpdate.isPending}
+					loading={updateMetadataProgress.isPending}
 				>
 					Update
 				</Button>

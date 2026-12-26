@@ -1,0 +1,54 @@
+name: ryot-player-snapshot
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ryot
+      POSTGRES_USER: ryot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ryot -d ryot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [private]
+  ryot:
+    image: ryot-player-local:dev
+    pull_policy: never
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://ryot:${POSTGRES_PASSWORD}@db:5432/ryot
+      SERVER_ADMIN_ACCESS_TOKEN: ${SERVER_ADMIN_ACCESS_TOKEN:?}
+      SERVER_DISABLE_BACKGROUND_JOBS: "true"
+      FRONTEND_URL: http://localhost:18002
+      DISABLE_TELEMETRY: "true"
+      RYOT_PLAYER_SERVICE_URL: http://player:3010
+      RYOT_PLAYER_INTERNAL_KEY: ${RYOT_PLAYER_INTERNAL_KEY:?}
+    networks: [private]
+  proxy:
+    image: caddy:2.9.1-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:18002:8000"
+    networks: [private, outbound]
+  player:
+    build:
+      context: ../service
+    environment:
+      RYOT_PLAYER_INTERNAL_KEY: ${RYOT_PLAYER_INTERNAL_KEY:?}
+      RYOT_PLAYER_LINK_KEY: ${RYOT_PLAYER_LINK_KEY:?}
+    volumes:
+      - player_data:/data
+    networks: [private, outbound]
+networks:
+  private:
+    internal: true
+  outbound:
+volumes:
+  database:
+  player_data:

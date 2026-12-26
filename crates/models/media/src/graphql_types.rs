@@ -81,6 +81,9 @@ pub enum MetadataProgressUpdateChange {
 #[derive(InputObject, Debug, Deserialize, Serialize, Clone)]
 pub struct MetadataProgressUpdateInput {
     pub metadata_id: String,
+    /// An existing progress entry ID. Required for updates through updateMetadataProgress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_id: Option<String>,
     pub change: MetadataProgressUpdateChange,
 }
 

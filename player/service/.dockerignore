@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!server.mjs
+!jellyfin.mjs
+!jellyfin-hls.mjs
+!link-store.mjs
+!torznab.mjs
+!jacred.mjs
+!package.json
+!package-lock.json

@@ -9,9 +9,10 @@ chrono = { workspace = true }
 futures = { workspace = true }
 rust_decimal = { workspace = true }
 serde_json = { workspace = true }
+sha2 = "=0.10.9"
 sea-orm = { workspace = true }
 tracing = { workspace = true }
-uuid = { workspace = true } # TEMP(1611): remove once duplicate seen debug logging is no longer needed
+tokio = { workspace = true }
 
 background-models = { workspace = true }
 cache-service = { workspace = true }

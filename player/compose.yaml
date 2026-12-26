@@ -1,0 +1,32 @@
+# Optional overlay for a Compose project with a service named ryot.
+services:
+  ryot:
+    environment:
+      RYOT_PLAYER_SERVICE_URL: http://ryot-player:3010
+      RYOT_PLAYER_INTERNAL_KEY: ${RYOT_PLAYER_INTERNAL_KEY:?Set an internal Player key}
+    networks:
+      default:
+      player_private:
+  ryot-player:
+    build:
+      context: ${RYOT_PLAYER_SERVICE_CONTEXT:?Set the absolute path to player/service}
+    environment:
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
+      TORZNAB_URL: ${TORZNAB_URL:-}
+      TORZNAB_API_KEY: ${TORZNAB_API_KEY:-}
+      RYOT_PLAYER_INTERNAL_KEY: ${RYOT_PLAYER_INTERNAL_KEY:?Set an internal Player key}
+      RYOT_PLAYER_LINK_KEY: ${RYOT_PLAYER_LINK_KEY:?Set a persistent 32-byte encryption key}
+    volumes:
+      - ryot_player_data:/data
+    networks:
+      - player_private
+      - player_outbound
+    restart: unless-stopped
+
+networks:
+  player_private:
+    internal: true
+  player_outbound:
+
+volumes:
+  ryot_player_data:
