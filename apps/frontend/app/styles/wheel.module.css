@@ -47,7 +47,7 @@
   position: absolute;
   bottom: var(--mantine-spacing-md);
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
 }
 
 .panelMenu {
@@ -135,7 +135,7 @@
 
   .refreshButton {
     position: static;
-    transform: none;
+    translate: none;
   }
 
   .wheel {
