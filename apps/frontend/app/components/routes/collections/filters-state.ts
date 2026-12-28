@@ -37,11 +37,11 @@ export const defaultQueryState = {
 	metadataSource: parseAsStringEnum(Object.values(MediaSource)),
 	metadataGeneral: parseAsStringEnum(Object.values(MediaGeneralFilter)),
 	orderBy: parseAsStringEnum(Object.values(GraphqlSortOrder)).withDefault(
-		GraphqlSortOrder.Desc,
+		GraphqlSortOrder.Asc,
 	),
 	sortBy: parseAsStringEnum(
 		Object.values(CollectionContentsSortBy),
-	).withDefault(CollectionContentsSortBy.LastUpdatedOn),
+	).withDefault(CollectionContentsSortBy.Rank),
 	dateRange: parseAsStringEnum(Object.values(ApplicationTimeRange)).withDefault(
 		ApplicationTimeRange.AllTime,
 	),
