@@ -71,7 +71,7 @@ The integration notes include historical plans as well as completed work.
 ### Run the integrated development environment
 
 The supplied local workflow uses Docker Desktop and PowerShell on Windows.
-Check out `develop` in this repository and
+Check out `production` in this repository and
 `main` in Wheel of Next. Place the repositories next to one
 another, with the Wheel directory named `Wheel of Next`:
 

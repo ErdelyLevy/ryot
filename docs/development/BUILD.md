@@ -86,7 +86,7 @@ CI устанавливает `UNKEY_ROOT_KEY` и `APP_VERSION` при сбор�
 
 Перед запуском тестов получите согласие пользователя согласно действующему `AGENTS.md`. При разработке выбирайте проверки и тесты по изменению; перед релизом собирайте backend в release и запускайте полный интеграционный набор. По умолчанию тестовый orchestrator ожидает `target/release/backend`. Для выборочных проверок можно собрать debug backend и задать абсолютный путь к нему в `RYOT_TEST_BACKEND_PATH`, затем запустить нужные тесты через Turbo. Тестовые сервисы создаются отдельно от существующей БД.
 
-Frontend lint выполняется скриптом `biome check .`; frontend unit tests запускаются через `node --test test/*.test.mjs` (см. [`apps/frontend/package.json`](../../apps/frontend/package.json)). Корневые команды `lint`, `test`, `build` и `typecheck` запускают Turbo. Workflow `main.yml` настроен на push в ветку `main` и на теги, а для pull request выполняет основную цепочку только если сообщение коммита содержит `Run CI`. Перед использованием CI в форке на ветке `develop` потребуется отдельное согласованное изменение workflow.
+Frontend lint выполняется скриптом `biome check .`; frontend unit tests запускаются через `node --test test/*.test.mjs` (см. [`apps/frontend/package.json`](../../apps/frontend/package.json)). Корневые команды `lint`, `test`, `build` и `typecheck` запускают Turbo. Upstream workflow `main.yml` сохранён в `.github/upstream-workflows/` и не активен. Сборку образа форка выполняет `fork-image.yml` при ручном запуске или изменении workflow либо `VERSION` в ветке `production`.
 
 ## Сборка на Linux и публикация
 

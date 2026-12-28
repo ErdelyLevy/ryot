@@ -3,7 +3,7 @@ name: Build fork image
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    branches: [production]
     paths:
       - .github/workflows/fork-image.yml
       - VERSION
