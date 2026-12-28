@@ -5,6 +5,7 @@ import "@mantine/carousel/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
 import "mantine-datatable/styles.layer.css";
+import "~/styles/poppins-cyrillic.css";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import {
 	ActionIcon,
@@ -44,7 +45,7 @@ import {
 import classes from "~/styles/common.module.css";
 
 const theme = createTheme({
-	fontFamily: "Poppins",
+	fontFamily: "Poppins, Poppins Cyrillic, sans-serif",
 	components: {
 		Alert: Alert.extend({ defaultProps: { p: "xs" } }),
 		ActionIcon: ActionIcon.extend({
