@@ -3,6 +3,7 @@ use common_models::UserLevelCacheKey;
 use dependent_models::{
     ApplicationCacheKey, ApplicationCacheValue, EmptyCacheValue, ExpireCacheKeyInput,
 };
+use media_models::IntegrationExtraSettings;
 
 fn completed_change(
     started_on: Option<DateTimeUtc>,
@@ -49,14 +50,14 @@ pub(super) fn matches_episode(seen: &seen::Model, extra: &ExtraInformation) -> b
 }
 
 pub async fn commit_import_seen_item(
-    is_import: bool,
+    integration_settings: Option<&IntegrationExtraSettings>,
     user_id: &String,
     metadata_id: &String,
     ss: &Arc<SupportingService>,
     input: ImportOrExportMetadataItemSeen,
 ) -> Result<()> {
     let _guard = lock_metadata_progress(user_id, metadata_id).await;
-    let common = MetadataProgressUpdateCommonInput {
+    let mut common = MetadataProgressUpdateCommonInput {
         manual_time_spent: input.manual_time_spent,
         show_season_number: input.show_season_number,
         manga_volume_number: input.manga_volume_number,
@@ -66,7 +67,7 @@ pub async fn commit_import_seen_item(
         providers_consumed_on: input.providers_consumed_on,
         podcast_episode_number: input.podcast_episode_number,
     };
-    if is_import {
+    let Some(settings) = integration_settings else {
         metadata_progress_update_locked(
             user_id,
             ss,
@@ -84,7 +85,7 @@ pub async fn commit_import_seen_item(
         )
         .await?;
         return Ok(());
-    }
+    };
     let meta = metadata_details(ss, metadata_id).await?.response;
     let extra = create_extra_information(&meta.lot, &common)?;
     let history = get_seen_history(user_id, metadata_id, &ss.db).await?;
@@ -114,6 +115,11 @@ pub async fn commit_import_seen_item(
     // History is authoritative; old cache markers can survive deleted records.
     cache_service::expire_key(ss, ExpireCacheKeyInput::ByKey(Box::new(in_progress_key))).await?;
     let finished = input.progress.is_some_and(|p| p >= dec!(100));
+    if previous.is_none()
+        && let Some(provider) = &settings.consumed_on
+    {
+        common.providers_consumed_on = Some(vec![provider.clone()]);
+    }
     let change = match &previous {
         Some(_) => {
             MetadataProgressUpdateChange::ChangeLatestInProgress(input.progress.unwrap_or_default())
@@ -121,7 +127,7 @@ pub async fn commit_import_seen_item(
         None if finished => MetadataProgressUpdateChange::CreateNewCompleted(completed_change(
             input.started_on,
             input.ended_on,
-            common.clone(),
+            common,
         )),
         None => MetadataProgressUpdateChange::CreateNewInProgress(
             MetadataProgressUpdateNewInProgressInput {

@@ -1,10 +1,10 @@
-use async_graphql::{InputObject, SimpleObject, Union};
+use async_graphql::{InputObject, MaybeUndefined, SimpleObject, Union};
 use enum_models::{
     IntegrationProvider, MediaLot, NotificationPlatformLot, UserNotificationContentDiscriminants,
 };
 use rust_decimal::Decimal;
 use schematic::Schematic;
-use sea_orm::FromJsonQueryResult;
+use sea_orm::{FromJsonQueryResult, prelude::DateTimeUtc};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
@@ -38,20 +38,20 @@ pub enum MetadataLookupResponse {
 
 #[skip_serializing_none]
 #[derive(
-    Eq,
-    Debug,
-    Clone,
-    Default,
-    PartialEq,
-    Serialize,
-    InputObject,
-    Deserialize,
-    SimpleObject,
-    FromJsonQueryResult,
+    Eq, Debug, Clone, Default, PartialEq, Serialize, Deserialize, SimpleObject, FromJsonQueryResult,
 )]
-#[graphql(input_name = "IntegrationExtraSettingsInput")]
 pub struct IntegrationExtraSettings {
+    pub consumed_on: Option<String>,
     pub disable_on_continuous_errors: bool,
+    #[graphql(skip)]
+    pub errors_counted_from: Option<DateTimeUtc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, InputObject)]
+pub struct IntegrationExtraSettingsInput {
+    pub disable_on_continuous_errors: bool,
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub consumed_on: MaybeUndefined<String>,
 }
 
 #[skip_serializing_none]
@@ -119,7 +119,7 @@ pub struct CreateOrUpdateUserIntegrationInput {
     pub maximum_progress: Option<Decimal>,
     pub provider: Option<IntegrationProvider>,
     pub sync_to_owned_collection: Option<bool>,
-    pub extra_settings: IntegrationExtraSettings,
+    pub extra_settings: IntegrationExtraSettingsInput,
     pub provider_specifics: Option<IntegrationProviderSpecifics>,
 }
 

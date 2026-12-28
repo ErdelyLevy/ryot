@@ -2185,7 +2185,6 @@ dependencies = [
  "itertools 0.14.0",
  "markdown",
  "media-models",
- "nanoid",
  "sea-orm",
  "supporting-service",
  "tracing",
@@ -6498,6 +6497,7 @@ dependencies = [
  "cache-service",
  "common-utils",
  "config-definition",
+ "database-utils",
  "dependent-models",
  "nanoid",
  "serde_json",
@@ -7254,8 +7254,11 @@ dependencies = [
  "anyhow",
  "cache-service",
  "chrono",
+ "common-models",
  "common-utils",
+ "database-models",
  "dependent-models",
+ "sea-orm",
  "supporting-service",
 ]
 

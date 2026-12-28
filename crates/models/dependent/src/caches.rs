@@ -126,6 +126,7 @@ pub enum ApplicationCacheKey {
     UserCollectionsList(UserLevelCacheKey<()>),
     UserPersonDetails(UserLevelCacheKey<String>),
     UserTwoFactorRateLimit(UserLevelCacheKey<()>),
+    #[serde(rename = "UserWorkoutDetailsV2", alias = "UserWorkoutDetails")]
     UserWorkoutDetails(UserLevelCacheKey<String>),
     UserAnalyticsParameters(UserLevelCacheKey<()>),
     UserMetadataDetails(UserLevelCacheKey<String>),
@@ -144,6 +145,7 @@ pub enum ApplicationCacheKey {
     UserFilterPresets(UserLevelCacheKey<FilterPresetQueryInput>),
     MetadataGroupSearch(UserLevelCacheKey<MetadataGroupSearchInput>),
     MediaTranslationInProgress(MediaTranslationInProgressCacheInput),
+    #[serde(rename = "UserCollectionContentsV2", alias = "UserCollectionContents")]
     UserCollectionContents(UserLevelCacheKey<CollectionContentsInput>),
     UserMeasurementsList(UserLevelCacheKey<UserMeasurementsListInput>),
     YoutubeMusicSongListened(UserLevelCacheKey<YoutubeMusicSongListened>),

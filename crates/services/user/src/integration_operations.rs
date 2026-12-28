@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::{Result, anyhow, bail};
+use chrono::Utc;
 use database_models::{integration, prelude::Integration};
 use database_utils::server_key_validation_guard;
 use dependent_core_utils::is_server_key_validated;
@@ -8,6 +9,7 @@ use enum_models::{IntegrationLot, IntegrationProvider};
 use media_models::CreateOrUpdateUserIntegrationInput;
 use sea_orm::{
     ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, ModelTrait, QueryFilter, QueryOrder,
+    QuerySelect, TransactionTrait,
 };
 use supporting_service::SupportingService;
 
@@ -59,6 +61,7 @@ pub async fn create_or_update_user_integration(
     if input.minimum_progress > input.maximum_progress {
         bail!("Minimum progress cannot be greater than maximum progress");
     }
+    let txn = ss.db.begin().await?;
     let mut to_save = match input.integration_id {
         None => integration::ActiveModel {
             id: ActiveValue::NotSet,
@@ -67,7 +70,8 @@ pub async fn create_or_update_user_integration(
         },
         Some(id) => {
             let existing = Integration::find_by_id(&id)
-                .one(&ss.db)
+                .lock_exclusive()
+                .one(&txn)
                 .await?
                 .ok_or_else(|| anyhow!("Integration with the given id does not exist"))?;
             if existing.user_id != user_id {
@@ -76,16 +80,26 @@ pub async fn create_or_update_user_integration(
             existing.into()
         }
     };
+    let mut extra_settings = to_save.extra_settings.take().unwrap_or_default();
+    extra_settings.errors_counted_from = Some(Utc::now());
+    extra_settings.disable_on_continuous_errors = input.extra_settings.disable_on_continuous_errors;
+    if let Some(value) = input.extra_settings.consumed_on.as_opt_deref() {
+        extra_settings.consumed_on = value
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+            .map(str::to_owned);
+    }
     to_save.lot = lot;
     to_save.provider = provider;
     to_save.name = ActiveValue::Set(input.name);
     to_save.is_disabled = ActiveValue::Set(input.is_disabled);
-    to_save.extra_settings = ActiveValue::Set(input.extra_settings);
+    to_save.extra_settings = ActiveValue::Set(extra_settings);
     to_save.minimum_progress = ActiveValue::Set(input.minimum_progress);
     to_save.maximum_progress = ActiveValue::Set(input.maximum_progress);
     to_save.provider_specifics = ActiveValue::Set(input.provider_specifics);
     to_save.sync_to_owned_collection = ActiveValue::Set(input.sync_to_owned_collection);
-    to_save.save(&ss.db).await?;
+    to_save.save(&txn).await?;
+    txn.commit().await?;
     Ok(true)
 }
 

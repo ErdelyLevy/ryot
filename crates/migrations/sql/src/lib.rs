@@ -31,6 +31,7 @@ mod m20251218_is_v10_migration;
 mod m20260118_changes_for_issue_1672;
 mod m20260201_changes_for_issue_1044;
 mod m20261215_create_player_playback_checkpoint;
+mod m20261217_changes_for_issue_1907;
 
 pub struct Migrator;
 
@@ -68,6 +69,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20260118_changes_for_issue_1672::Migration),
             Box::new(m20260201_changes_for_issue_1044::Migration),
             Box::new(m20261215_create_player_playback_checkpoint::Migration),
+            Box::new(m20261217_changes_for_issue_1907::Migration),
         ]
     }
 }
